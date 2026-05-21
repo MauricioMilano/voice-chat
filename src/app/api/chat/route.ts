@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { text: userText } = await sttResponse.json();
+    console.log(`[STT] User said: "${userText}"`);
 
     if (!userText) {
       return NextResponse.json({ text: "", response: "I couldn't hear you clearly.", audio: null });
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         model: model,
         messages: [
-          { role: "system", content: "You are a helpful conversational AI. Keep your responses concise and friendly for voice interaction." },
+          { role: "system", content: "Você é um assistente de IA conversacional prestativo. Responda sempre em Português (Brasil). Mantenha suas respostas concisas e amigáveis para interação por voz." },
           { role: "user", content: userText },
         ],
       }),

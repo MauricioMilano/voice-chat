@@ -13,7 +13,13 @@ tts_engine = Synthesizer()
 @app.post("/stt")
 async def speech_to_text(audio: UploadFile = File(...)):
     audio_bytes = await audio.read()
+    if not audio_bytes or len(audio_bytes) < 100:
+        return {"text": ""}
     text = stt_engine.transcribe(audio_bytes)
+    if text:
+        print(f"STT TRANSCRIPTION: {text}")
+    else:
+        print(f"STT: No speech detected in audio ({len(audio_bytes)} bytes)")
     return {"text": text}
 
 @app.post("/tts")

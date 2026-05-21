@@ -58,7 +58,15 @@ export function useSpeech() {
       };
 
       mediaRecorder.onstop = async () => {
+        if (audioChunksRef.current.length === 0) {
+          setIsProcessing(false);
+          return;
+        }
         const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        if (audioBlob.size < 1000) { // Less than ~1KB is likely nothing
+          setIsProcessing(false);
+          return;
+        }
         await sendAudioToBackend(audioBlob);
       };
 
@@ -92,9 +100,11 @@ export function useSpeech() {
       const data = await response.json();
 
       if (data.userText) {
+        console.log("Frontend received userText:", data.userText);
         setMessages(prev => [...prev, { role: "user", content: data.userText }]);
       }
       if (data.assistantText) {
+        console.log("Frontend received assistantText:", data.assistantText);
         setMessages(prev => [...prev, { role: "assistant", content: data.assistantText }]);
         if (data.audio) {
           await playAudio(data.audio);
