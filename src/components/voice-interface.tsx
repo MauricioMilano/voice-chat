@@ -58,6 +58,14 @@ export function VoiceInterface() {
     await sendTextToBackend(textToSend);
   };
 
+  const handleMicClick = () => {
+    if (isRecording) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
+  };
+
   const handleCancelReview = () => {
     setReviewText(null);
   };
@@ -81,7 +89,7 @@ export function VoiceInterface() {
           {(!showChatHistory || messages.length === 0) && !reviewText && (
             <div className="text-center py-20 text-muted">
               <p className="text-title-sm">
-                {showChatHistory ? "Hold the button below to start talking." : "Voice mode active. Tap to speak."}
+                Click the button below to start talking.
               </p>
             </div>
           )}
@@ -99,13 +107,13 @@ export function VoiceInterface() {
               </span>
               <div
                 className={cn(
-                  "p-4 rounded-2xl text-body-md shadow-sm",
+                  "p-4 rounded-2xl text-body-md shadow-sm min-h-[1.5rem]",
                   msg.role === "user"
                     ? "bg-primary text-on-primary rounded-tr-none"
                     : "bg-surface-soft text-ink border border-hairline rounded-tl-none"
                 )}
               >
-                {msg.content}
+                {msg.content || (msg.role === "assistant" && <Loader2 className="w-4 h-4 animate-spin text-muted" />)}
               </div>
             </div>
           ))}
@@ -170,11 +178,7 @@ export function VoiceInterface() {
       <div className="p-8 bg-canvas border-t border-hairline flex flex-col items-center space-y-4">
         <div className="flex items-center space-x-4">
           <Button
-            onMouseDown={startRecording}
-            onMouseUp={stopRecording}
-            onMouseLeave={stopRecording}
-            onTouchStart={startRecording}
-            onTouchEnd={stopRecording}
+            onClick={handleMicClick}
             className={cn(
               "w-20 h-20 rounded-full transition-all duration-200",
               isRecording 
@@ -184,7 +188,7 @@ export function VoiceInterface() {
             disabled={isProcessing || reviewText !== null}
           >
             {isRecording ? (
-              <MicOff className="w-8 h-8 text-on-primary" />
+              <StopCircle className="w-8 h-8 text-on-primary" />
             ) : (
               <Mic className="w-8 h-8 text-on-primary" />
             )}
@@ -204,7 +208,7 @@ export function VoiceInterface() {
         </div>
         
         <p className="text-caption text-muted font-medium">
-          {isRecording ? "RECORDING..." : isProcessing ? "PROCESSING..." : "HOLD TO SPEAK"}
+          {isRecording ? "RECORDING..." : isProcessing ? "PROCESSING..." : "CLICK TO SPEAK"}
         </p>
 
         {isRecording && (

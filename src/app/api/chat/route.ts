@@ -69,37 +69,117 @@ export async function POST(req: NextRequest) {
           { role: "system", content: "Você é um assistente de IA conversacional prestativo. Responda sempre em Português (Brasil). Mantenha suas respostas concisas e amigáveis para interação por voz." },
           { role: "user", content: userText },
         ],
+        stream: true,
       }),
     });
 
-    if (!llmResponse.ok) {
-      throw new Error("LLM failed");
+    if (!llmResponse.ok || !llmResponse.body) {
+      throw new Error("LLM failed or returned empty body");
     }
 
-    const llmResult = await llmResponse.json();
-    const assistantText = llmResult.choices[0].message.content;
+    const reader = llmResponse.body.getReader();
+    const decoder = new TextDecoder();
+    let currentChunk = "";
 
-    // 3. TTS: Get audio from Python sidecar
-    const ttsResponse = await fetch(`${SIDECAR_URL}/tts`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ text: assistantText }),
+    const stream = new ReadableStream({
+      async start(controller) {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split("\n");
+
+            for (const line of lines) {
+              if (line.trim() === "") continue;
+              if (line.startsWith("data: ")) {
+                const data = line.slice(6).trim();
+                if (data === "[DONE]") break;
+                try {
+                  const json = JSON.parse(data);
+                  const content = json.choices[0]?.delta?.content || "";
+                  if (content) {
+                    currentChunk += content;
+
+                    // Check for sentence boundaries
+                    if (/[.!?\n]/.test(content)) {
+                      const textToSynthesize = currentChunk.trim();
+                      if (textToSynthesize) {
+                        try {
+                          const ttsResponse = await fetch(`${SIDECAR_URL}/tts`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ text: textToSynthesize }),
+                          });
+
+                          if (ttsResponse.ok) {
+                            const audioBlob = await ttsResponse.blob();
+                            const audioArrayBuffer = await audioBlob.arrayBuffer();
+                            const audioBase64 = Buffer.from(audioArrayBuffer).toString("base64");
+                            
+                            controller.enqueue(JSON.stringify({
+                              text: textToSynthesize,
+                              audio: audioBase64,
+                              isFinal: false
+                            }) + "\n");
+                          }
+                        } catch (err) {
+                           console.error("TTS fetch failed during stream", err);
+                        }
+                      }
+                      currentChunk = "";
+                    }
+                  }
+                } catch (e) {
+                  // Ignore JSON parse errors for incomplete lines
+                }
+              }
+            }
+          }
+
+          // Handle any remaining text
+          if (currentChunk.trim()) {
+            try {
+              const ttsResponse = await fetch(`${SIDECAR_URL}/tts`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: currentChunk.trim() }),
+              });
+              if (ttsResponse.ok) {
+                const audioBlob = await ttsResponse.blob();
+                const audioArrayBuffer = await audioBlob.arrayBuffer();
+                const audioBase64 = Buffer.from(audioArrayBuffer).toString("base64");
+                controller.enqueue(JSON.stringify({
+                  text: currentChunk.trim(),
+                  audio: audioBase64,
+                  isFinal: true
+                }) + "\n");
+              } else {
+                controller.enqueue(JSON.stringify({ isFinal: true }) + "\n");
+              }
+            } catch (err) {
+              console.error("TTS fetch failed for final chunk", err);
+              controller.enqueue(JSON.stringify({ isFinal: true }) + "\n");
+            }
+          } else {
+            controller.enqueue(JSON.stringify({ isFinal: true }) + "\n");
+          }
+
+          controller.close();
+        } catch (error) {
+          console.error("Stream reader error:", error);
+          controller.error(error);
+        }
+      }
     });
 
-    if (!ttsResponse.ok) {
-      throw new Error("TTS failed");
-    }
-
-    const audioBlob = await ttsResponse.blob();
-    const audioArrayBuffer = await audioBlob.arrayBuffer();
-    const audioBase64 = Buffer.from(audioArrayBuffer).toString("base64");
-
-    return NextResponse.json({
-      userText,
-      assistantText,
-      audio: audioBase64,
+    return new Response(stream, {
+      headers: { 
+        "Content-Type": "application/x-ndjson",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive"
+      },
     });
   } catch (error) {
     console.error("Chat Error:", error);

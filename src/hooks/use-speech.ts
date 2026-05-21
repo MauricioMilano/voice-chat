@@ -11,37 +11,67 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
   const audioChunksRef = useRef<Blob[]>([]);
   const audioContextRef = useRef<AudioContext | null>(null);
   const currentAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const audioQueueRef = useRef<string[]>([]);
+  const isPlayingRef = useRef(false);
 
   const stopPlayback = useCallback(() => {
     if (currentAudioSourceRef.current) {
-      currentAudioSourceRef.current.stop();
+      try {
+        currentAudioSourceRef.current.stop();
+      } catch (e) {
+        // Already stopped
+      }
       currentAudioSourceRef.current = null;
     }
+    audioQueueRef.current = [];
+    isPlayingRef.current = false;
   }, []);
 
-  const playAudio = useCallback(async (base64Audio: string) => {
-    stopPlayback();
+  const processAudioQueue = useCallback(async () => {
+    if (isPlayingRef.current || audioQueueRef.current.length === 0) {
+      return;
+    }
+
+    isPlayingRef.current = true;
+    const base64Audio = audioQueueRef.current.shift()!;
 
     if (!audioContextRef.current) {
       audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
     }
 
-    const binaryString = window.atob(base64Audio);
-    const len = binaryString.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
+    try {
+      const binaryString = window.atob(base64Audio);
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+
+      const audioData = bytes.buffer;
+      const audioBuffer = await audioContextRef.current.decodeAudioData(audioData);
+
+      const source = audioContextRef.current.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(audioContextRef.current.destination);
+      
+      source.onended = () => {
+        isPlayingRef.current = false;
+        processAudioQueue();
+      };
+
+      source.start(0);
+      currentAudioSourceRef.current = source;
+    } catch (err) {
+      console.error("Failed to play audio chunk", err);
+      isPlayingRef.current = false;
+      processAudioQueue();
     }
+  }, []);
 
-    const audioData = bytes.buffer;
-    const audioBuffer = await audioContextRef.current.decodeAudioData(audioData);
-
-    const source = audioContextRef.current.createBufferSource();
-    source.buffer = audioBuffer;
-    source.connect(audioContextRef.current.destination);
-    source.start(0);
-    currentAudioSourceRef.current = source;
-  }, [stopPlayback]);
+  const playAudio = useCallback(async (base64Audio: string) => {
+    audioQueueRef.current.push(base64Audio);
+    processAudioQueue();
+  }, [processAudioQueue]);
 
   const startRecording = useCallback(async () => {
     stopPlayback();
@@ -100,21 +130,42 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
         body: formData,
       });
 
-      const data = await response.json();
+      if (!response.body) throw new Error("No response body");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let assistantContent = "";
+      
+      setMessages(prev => [...prev, { role: "assistant", content: "" }]);
 
-      if (data.userText) {
-        console.log("Frontend received userText:", data.userText);
-        setMessages(prev => [...prev, { role: "user", content: data.userText }]);
-      }
-      if (data.assistantText) {
-        console.log("Frontend received assistantText:", data.assistantText);
-        setMessages(prev => [...prev, { role: "assistant", content: data.assistantText }]);
-        if (data.audio) {
-          await playAudio(data.audio);
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const data = JSON.parse(line);
+            if (data.text) {
+              assistantContent += (assistantContent ? " " : "") + data.text;
+              setMessages(prev => {
+                const newMessages = [...prev];
+                newMessages[newMessages.length - 1].content = assistantContent;
+                return newMessages;
+              });
+            }
+            if (data.audio) {
+              await playAudio(data.audio);
+            }
+          } catch (e) {
+            // Partial JSON
+          }
         }
       }
     } catch (err) {
-      console.error("Failed to process speech", err);
+      console.error("Failed to process speech stream", err);
     } finally {
       setIsProcessing(false);
     }
@@ -149,16 +200,42 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
         body: JSON.stringify({ text }),
       });
 
-      const data = await response.json();
+      if (!response.body) throw new Error("No response body");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let assistantContent = "";
+      
+      setMessages(prev => [...prev, { role: "assistant", content: "" }]);
 
-      if (data.assistantText) {
-        setMessages(prev => [...prev, { role: "assistant", content: data.assistantText }]);
-        if (data.audio) {
-          await playAudio(data.audio);
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const data = JSON.parse(line);
+            if (data.text) {
+              assistantContent += (assistantContent ? " " : "") + data.text;
+              setMessages(prev => {
+                const newMessages = [...prev];
+                newMessages[newMessages.length - 1].content = assistantContent;
+                return newMessages;
+              });
+            }
+            if (data.audio) {
+              await playAudio(data.audio);
+            }
+          } catch (e) {
+            // Partial JSON
+          }
         }
       }
     } catch (err) {
-      console.error("Failed to get response", err);
+      console.error("Failed to process text stream", err);
     } finally {
       setIsProcessing(false);
     }

@@ -1,43 +1,44 @@
 import io
 import wave
-import subprocess
 import os
+from piper.voice import PiperVoice
 
 class Synthesizer:
     def __init__(self):
-        # Note: piper-tts usually runs as a standalone binary or can be used via python.
-        # For simplicity and performance, we assume piper is installed.
-        # We might need to download a model if it doesn't exist.
-        self.model_path = "en_US-lessac-medium.onnx"
-        self.config_path = "en_US-lessac-medium.onnx.json"
+        # Determine the directory of the current script (sidecar/)
+        self.current_dir = os.path.dirname(os.path.abspath(__file__))
+        self.model_path = os.path.join(self.current_dir, "pt_BR-faber-medium.onnx")
+        self.config_path = os.path.join(self.current_dir, "pt_BR-faber-medium.onnx.json")
         
-        # In a real environment, we'd check if these exist or download them.
-        # Here we assume the environment is set up.
+        # Verify model files exist
+        if not os.path.exists(self.model_path):
+            print(f"CRITICAL: TTS model file not found at {self.model_path}")
+            print(f"Please ensure the {os.path.basename(self.model_path)} model is in the sidecar/ directory.")
+            self.voice = None
+        else:
+            try:
+                # Load the piper voice once for better performance
+                # If config_path doesn't exist, PiperVoice.load will try to find it automatically
+                actual_config = self.config_path if os.path.exists(self.config_path) else None
+                self.voice = PiperVoice.load(self.model_path, config_path=actual_config)
+                print(f"TTS voice loaded successfully from {self.model_path}")
+            except Exception as e:
+                print(f"TTS Model Load Exception: {e}")
+                self.voice = None
 
     def synthesize(self, text):
-        # Piper CLI is often the fastest way to use it if not using a heavy library.
-        # This is a simplified implementation.
+        if not self.voice:
+            print("TTS synthesize failed: Voice model not loaded.")
+            return io.BytesIO(b"")
+
         output_buffer = io.BytesIO()
-        
-        # Command to run piper
-        # piper --model <model> --output_file -
         try:
-            process = subprocess.Popen(
-                ["piper", "--model", self.model_path, "--output_file", "-"],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=False
-            )
-            stdout, stderr = process.communicate(input=text.encode('utf-8'))
+            # Use the library's synthesize_wav method which is more robust than CLI on Windows
+            with wave.open(output_buffer, "wb") as wav_file:
+                self.voice.synthesize_wav(text, wav_file)
             
-            if process.returncode != 0:
-                print(f"Piper error: {stderr.decode()}")
-                return io.BytesIO(b"")
-                
-            output_buffer.write(stdout)
             output_buffer.seek(0)
             return output_buffer
         except Exception as e:
-            print(f"TTS Exception: {e}")
+            print(f"TTS Synthesis Exception: {e}")
             return io.BytesIO(b"")
