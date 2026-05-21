@@ -1,0 +1,118 @@
+"use client";
+
+import { useState, useCallback, useRef } from "react";
+
+export function useSpeech() {
+  const [isRecording, setIsRecording] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
+  
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const currentAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+
+  const stopPlayback = useCallback(() => {
+    if (currentAudioSourceRef.current) {
+      currentAudioSourceRef.current.stop();
+      currentAudioSourceRef.current = null;
+    }
+  }, []);
+
+  const playAudio = useCallback(async (base64Audio: string) => {
+    stopPlayback();
+
+    if (!audioContextRef.current) {
+      audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+    }
+
+    const binaryString = window.atob(base64Audio);
+    const len = binaryString.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+
+    const audioData = bytes.buffer;
+    const audioBuffer = await audioContextRef.current.decodeAudioData(audioData);
+
+    const source = audioContextRef.current.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(audioContextRef.current.destination);
+    source.start(0);
+    currentAudioSourceRef.current = source;
+  }, [stopPlayback]);
+
+  const startRecording = useCallback(async () => {
+    stopPlayback();
+    audioChunksRef.current = [];
+    
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        await sendAudioToBackend(audioBlob);
+      };
+
+      mediaRecorderRef.current = mediaRecorder;
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      console.error("Failed to start recording", err);
+    }
+  }, [stopPlayback]);
+
+  const stopRecording = useCallback(() => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+    }
+  }, [isRecording]);
+
+  const sendAudioToBackend = async (audioBlob: Blob) => {
+    setIsProcessing(true);
+    const formData = new FormData();
+    formData.append("audio", audioBlob);
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (data.userText) {
+        setMessages(prev => [...prev, { role: "user", content: data.userText }]);
+      }
+      if (data.assistantText) {
+        setMessages(prev => [...prev, { role: "assistant", content: data.assistantText }]);
+        if (data.audio) {
+          await playAudio(data.audio);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to process speech", err);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  return {
+    isRecording,
+    isProcessing,
+    messages,
+    startRecording,
+    stopRecording,
+    stopPlayback,
+  };
+}

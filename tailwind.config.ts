@@ -10,6 +10,34 @@ export default {
   theme: {
   	extend: {
   		colors: {
+        primary: '#181d26',
+        'primary-active': '#0d1218',
+        ink: '#181d26',
+        body: '#333840',
+        muted: '#41454d',
+        hairline: '#dddddd',
+        'border-strong': '#9297a0',
+        canvas: '#ffffff',
+        'surface-soft': '#f8fafc',
+        'surface-strong': '#e0e2e6',
+        'surface-dark': '#181d26',
+        'surface-dark-elevated': '#1d1f25',
+        'signature-coral': '#aa2d00',
+        'signature-forest': '#0a2e0e',
+        'signature-cream': '#f5e9d4',
+        'signature-peach': '#fcab79',
+        'signature-mint': '#a8d8c4',
+        'signature-yellow': '#f4d35e',
+        'signature-mustard': '#d9a441',
+        'on-primary': '#ffffff',
+        'on-dark': '#ffffff',
+        link: '#1b61c9',
+        'link-active': '#1a3866',
+        info: '#254fad',
+        'info-border': '#458fff',
+        success: '#006400',
+        'success-border': '#39bf45',
+        'pricing-ink': '#1d1f25',
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {
@@ -20,17 +48,9 @@ export default {
   				DEFAULT: 'hsl(var(--popover))',
   				foreground: 'hsl(var(--popover-foreground))'
   			},
-  			primary: {
-  				DEFAULT: 'hsl(var(--primary))',
-  				foreground: 'hsl(var(--primary-foreground))'
-  			},
   			secondary: {
   				DEFAULT: 'hsl(var(--secondary))',
   				foreground: 'hsl(var(--secondary-foreground))'
-  			},
-  			muted: {
-  				DEFAULT: 'hsl(var(--muted))',
-  				foreground: 'hsl(var(--muted-foreground))'
   			},
   			accent: {
   				DEFAULT: 'hsl(var(--accent))',
@@ -66,6 +86,19 @@ export default {
   			md: 'calc(var(--radius) - 2px)',
   			sm: 'calc(var(--radius) - 4px)'
   		},
+      fontSize: {
+        'display-xl': ['48px', { lineHeight: '1.1', fontWeight: '500' }],
+        'display-lg': ['40px', { lineHeight: '1.2', fontWeight: '400' }],
+        'display-md': ['32px', { lineHeight: '1.2', fontWeight: '400' }],
+        'title-lg': ['24px', { lineHeight: '1.35', fontWeight: '400', letterSpacing: '0.12px' }],
+        'title-md': ['20px', { lineHeight: '1.5', fontWeight: '400' }],
+        'title-sm': ['18px', { lineHeight: '1.4', fontWeight: '500' }],
+        'label-md': ['16px', { lineHeight: '1.4', fontWeight: '500' }],
+        'button': ['16px', { lineHeight: '1.4', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '1.25', fontWeight: '400' }],
+        'caption': ['14px', { lineHeight: '1.35', fontWeight: '500', letterSpacing: '0.16px' }],
+        'legal': ['13.12px', { lineHeight: '1.2', fontWeight: '600' }],
+      },
   		keyframes: {
   			'accordion-down': {
   				from: {

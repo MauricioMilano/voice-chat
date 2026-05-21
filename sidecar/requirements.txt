@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+faster-whisper
+piper-tts
+python-multipart
+numpy

@@ -1,12 +1,15 @@
 import { MadeWithDyad } from "@/components/made-with-dyad";
+import { VoiceInterface } from "@/components/voice-interface";
 
 export default function Home() {
   return (
-    <div className="grid grid-rows-[1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-1 items-center sm:items-start">
-        <h1>Blank page</h1>
+    <div className="flex flex-col items-center justify-center min-h-screen p-8 bg-canvas">
+      <main className="w-full max-w-2xl">
+        <VoiceInterface />
       </main>
-      <MadeWithDyad />
+      <div className="mt-8">
+        <MadeWithDyad />
+      </div>
     </div>
   );
 }

@@ -1,0 +1,85 @@
+import { NextRequest, NextResponse } from "next/server";
+
+const SIDECAR_URL = process.env.SIDECAR_URL || "http://localhost:8000";
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const OPENAI_API_URL = process.env.OPENAI_API_URL || "https://api.openai.com/v1/chat/completions";
+const LLM_MODEL = process.env.LLM_MODEL || "gpt-3.5-turbo";
+
+export async function POST(req: NextRequest) {
+  try {
+    const formData = await req.formData();
+    const audioFile = formData.get("audio") as Blob;
+
+    if (!audioFile) {
+      return NextResponse.json({ error: "No audio provided" }, { status: 400 });
+    }
+
+    // 1. STT: Send audio to Python sidecar
+    const sttFormData = new FormData();
+    sttFormData.append("audio", audioFile, "audio.webm");
+
+    const sttResponse = await fetch(`${SIDECAR_URL}/stt`, {
+      method: "POST",
+      body: sttFormData,
+    });
+
+    if (!sttResponse.ok) {
+      throw new Error("STT failed");
+    }
+
+    const { text: userText } = await sttResponse.json();
+
+    if (!userText) {
+      return NextResponse.json({ text: "", response: "I couldn't hear you clearly.", audio: null });
+    }
+
+    // 2. LLM: Get response from OpenAI
+    const llmResponse = await fetch(OPENAI_API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${OPENAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: LLM_MODEL,
+        messages: [
+          { role: "system", content: "You are a helpful conversational AI. Keep your responses concise and friendly for voice interaction." },
+          { role: "user", content: userText },
+        ],
+      }),
+    });
+
+    if (!llmResponse.ok) {
+      throw new Error("LLM failed");
+    }
+
+    const llmResult = await llmResponse.json();
+    const assistantText = llmResult.choices[0].message.content;
+
+    // 3. TTS: Get audio from Python sidecar
+    const ttsResponse = await fetch(`${SIDECAR_URL}/tts`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text: assistantText }),
+    });
+
+    if (!ttsResponse.ok) {
+      throw new Error("TTS failed");
+    }
+
+    const audioBlob = await ttsResponse.blob();
+    const audioArrayBuffer = await audioBlob.arrayBuffer();
+    const audioBase64 = Buffer.from(audioArrayBuffer).toString("base64");
+
+    return NextResponse.json({
+      userText,
+      assistantText,
+      audio: audioBase64,
+    });
+  } catch (error) {
+    console.error("Chat Error:", error);
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+  }
+}
