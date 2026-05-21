@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef } from "react";
 
-export function useSpeech() {
+export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
@@ -59,15 +59,18 @@ export function useSpeech() {
 
       mediaRecorder.onstop = async () => {
         if (audioChunksRef.current.length === 0) {
-          setIsProcessing(false);
           return;
         }
         const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         if (audioBlob.size < 1000) { // Less than ~1KB is likely nothing
-          setIsProcessing(false);
           return;
         }
-        await sendAudioToBackend(audioBlob);
+
+        if (options?.onStop) {
+          options.onStop(audioBlob);
+        } else {
+          await sendAudioToBackend(audioBlob);
+        }
       };
 
       mediaRecorderRef.current = mediaRecorder;
@@ -76,7 +79,7 @@ export function useSpeech() {
     } catch (err) {
       console.error("Failed to start recording", err);
     }
-  }, [stopPlayback]);
+  }, [stopPlayback, options]);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
@@ -117,12 +120,60 @@ export function useSpeech() {
     }
   };
 
+  const transcribeAudio = async (audioBlob: Blob): Promise<string> => {
+    setIsProcessing(true);
+    const formData = new FormData();
+    formData.append("audio", audioBlob);
+
+    try {
+      const response = await fetch("/api/chat?only_stt=true", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json();
+      return data.userText || "";
+    } catch (err) {
+      console.error("Failed to transcribe", err);
+      return "";
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const sendTextToBackend = async (text: string) => {
+    setIsProcessing(true);
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+
+      const data = await response.json();
+
+      if (data.assistantText) {
+        setMessages(prev => [...prev, { role: "assistant", content: data.assistantText }]);
+        if (data.audio) {
+          await playAudio(data.audio);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to get response", err);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   return {
     isRecording,
     isProcessing,
     messages,
+    setMessages,
     startRecording,
     stopRecording,
     stopPlayback,
+    transcribeAudio,
+    sendTextToBackend,
+    sendAudioToBackend
   };
 }

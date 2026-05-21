@@ -8,10 +8,18 @@ import { Label } from "@/components/ui/label";
 import { Settings, RefreshCw, Loader2 } from "lucide-react";
 import { useSettings } from "@/hooks/use-settings";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 
 export function SettingsModal() {
-  const { apiUrl, setApiUrl, apiKey, setApiKey, model, setModel, saveSettings } = useSettings();
+  const { 
+    apiUrl, setApiUrl, 
+    apiKey, setApiKey, 
+    model, setModel, 
+    reviewSTT, setReviewSTT, 
+    showChatHistory, setShowChatHistory,
+    saveSettings 
+  } = useSettings();
   const [models, setModels] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [open, setOpen] = useState(false);
@@ -112,6 +120,29 @@ export function SettingsModal() {
                 )}
               </Button>
             </div>
+          </div>
+          <div className="flex items-center justify-between space-x-2 py-2 border-t border-hairline pt-6">
+            <div className="flex flex-col space-y-1">
+              <Label htmlFor="review-stt" className="text-body-md font-medium">Review Transcription</Label>
+              <p className="text-caption text-muted">Confirm or edit text before sending to AI</p>
+            </div>
+            <Switch
+              id="review-stt"
+              checked={reviewSTT}
+              onCheckedChange={setReviewSTT}
+            />
+          </div>
+
+          <div className="flex items-center justify-between space-x-2 py-2 border-t border-hairline pt-6">
+            <div className="flex flex-col space-y-1">
+              <Label htmlFor="show-chat" className="text-body-md font-medium">Show Chat History</Label>
+              <p className="text-caption text-muted">Display conversation balance as chat bubbles</p>
+            </div>
+            <Switch
+              id="show-chat"
+              checked={showChatHistory}
+              onCheckedChange={setShowChatHistory}
+            />
           </div>
         </div>
         <div className="flex justify-end pt-4">

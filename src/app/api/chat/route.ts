@@ -13,29 +13,44 @@ export async function POST(req: NextRequest) {
     // Ensure apiUrl is the completions endpoint if it's just the base v1
     const finalApiUrl = apiUrl.endsWith("/chat/completions") ? apiUrl : `${apiUrl.replace(/\/$/, "")}/chat/completions`;
 
-    const formData = await req.formData();
+    let userText = "";
+    const url = new URL(req.url);
+    const onlyStt = url.searchParams.get("only_stt") === "true";
 
-    const audioFile = formData.get("audio") as Blob;
+    const contentType = req.headers.get("content-type") || "";
 
-    if (!audioFile) {
-      return NextResponse.json({ error: "No audio provided" }, { status: 400 });
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      const audioFile = formData.get("audio") as Blob;
+
+      if (!audioFile) {
+        return NextResponse.json({ error: "No audio provided" }, { status: 400 });
+      }
+
+      // 1. STT: Send audio to Python sidecar
+      const sttFormData = new FormData();
+      sttFormData.append("audio", audioFile, "audio.webm");
+
+      const sttResponse = await fetch(`${SIDECAR_URL}/stt`, {
+        method: "POST",
+        body: sttFormData,
+      });
+
+      if (!sttResponse.ok) {
+        throw new Error("STT failed");
+      }
+
+      const sttResult = await sttResponse.json();
+      userText = sttResult.text;
+      console.log(`[STT] User said: "${userText}"`);
+
+      if (onlyStt) {
+        return NextResponse.json({ userText });
+      }
+    } else if (contentType.includes("application/json")) {
+      const body = await req.json();
+      userText = body.text;
     }
-
-    // 1. STT: Send audio to Python sidecar
-    const sttFormData = new FormData();
-    sttFormData.append("audio", audioFile, "audio.webm");
-
-    const sttResponse = await fetch(`${SIDECAR_URL}/stt`, {
-      method: "POST",
-      body: sttFormData,
-    });
-
-    if (!sttResponse.ok) {
-      throw new Error("STT failed");
-    }
-
-    const { text: userText } = await sttResponse.json();
-    console.log(`[STT] User said: "${userText}"`);
 
     if (!userText) {
       return NextResponse.json({ text: "", response: "I couldn't hear you clearly.", audio: null });

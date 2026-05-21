@@ -1,34 +1,68 @@
 "use client";
 
 import { useSpeech } from "@/hooks/use-speech";
+import { useSettings } from "@/hooks/use-settings";
 import { Button } from "@/components/ui/button";
-import { Mic, MicOff, Loader2, StopCircle, Settings } from "lucide-react";
+import { Mic, MicOff, Loader2, StopCircle, Settings, Send, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SettingsModal } from "./settings-modal";
+import { Textarea } from "@/components/ui/textarea";
 
 export function VoiceInterface() {
+  const { reviewSTT, showChatHistory } = useSettings();
+  const [reviewText, setReviewText] = useState<string | null>(null);
 
   const {
     isRecording,
     isProcessing,
     messages,
+    setMessages,
     startRecording,
     stopRecording,
     stopPlayback,
-  } = useSpeech();
+    transcribeAudio,
+    sendAudioToBackend,
+    sendTextToBackend
+  } = useSpeech({
+    onStop: async (blob) => {
+      if (reviewSTT) {
+        const text = await transcribeAudio(blob);
+        setReviewText(text);
+      } else {
+        await sendAudioToBackend(blob);
+      }
+    }
+  });
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: "smooth",
-      });
+      const scrollContainer = scrollRef.current.querySelector('[data-radix-scroll-area-viewport]');
+      if (scrollContainer) {
+        scrollContainer.scrollTo({
+          top: scrollContainer.scrollHeight,
+          behavior: "smooth",
+        });
+      }
     }
-  }, [messages]);
+  }, [messages, isProcessing, reviewText]);
+
+  const handleConfirmReview = async () => {
+    if (!reviewText) return;
+    const textToSend = reviewText;
+    setReviewText(null);
+    setMessages(prev => [...prev, { role: "user", content: textToSend }]);
+    await sendTextToBackend(textToSend);
+  };
+
+  const handleCancelReview = () => {
+    setReviewText(null);
+  };
+
+  const visibleMessages = showChatHistory ? messages : messages.slice(-1);
 
   return (
     <div className="flex flex-col h-[80vh] w-full max-w-2xl mx-auto bg-white border border-hairline rounded-lg overflow-hidden shadow-sm">
@@ -43,17 +77,20 @@ export function VoiceInterface() {
 
       {/* Message List */}
       <ScrollArea className="flex-1 p-6" ref={scrollRef}>
-        <div className="space-y-6">
-          {messages.length === 0 && (
+        <div className="space-y-6 pb-4">
+          {(!showChatHistory || messages.length === 0) && !reviewText && (
             <div className="text-center py-20 text-muted">
-              <p className="text-title-sm">Hold the button below to start talking.</p>
+              <p className="text-title-sm">
+                {showChatHistory ? "Hold the button below to start talking." : "Voice mode active. Tap to speak."}
+              </p>
             </div>
           )}
-          {messages.map((msg, idx) => (
+          
+          {showChatHistory && visibleMessages.map((msg, idx) => (
             <div
               key={idx}
               className={cn(
-                "flex flex-col max-w-[85%]",
+                "flex flex-col max-w-[85%] animate-in fade-in slide-in-from-bottom-2",
                 msg.role === "user" ? "ml-auto items-end" : "mr-auto items-start"
               )}
             >
@@ -62,20 +99,68 @@ export function VoiceInterface() {
               </span>
               <div
                 className={cn(
-                  "p-4 rounded-lg text-body-md",
+                  "p-4 rounded-2xl text-body-md shadow-sm",
                   msg.role === "user"
-                    ? "bg-primary text-on-primary"
-                    : "bg-surface-soft text-ink border border-hairline"
+                    ? "bg-primary text-on-primary rounded-tr-none"
+                    : "bg-surface-soft text-ink border border-hairline rounded-tl-none"
                 )}
               >
                 {msg.content}
               </div>
             </div>
           ))}
-          {isProcessing && (
-            <div className="flex items-center space-x-2 text-muted animate-pulse">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span className="text-body-md italic">Thinking...</span>
+
+          {!showChatHistory && visibleMessages.length > 0 && (
+             <div className="flex flex-col items-center justify-center h-full text-center space-y-4 animate-in fade-in zoom-in-95">
+                <div className="bg-surface-soft p-6 rounded-full border border-hairline shadow-inner">
+                   <p className="text-display-sm text-ink italic leading-relaxed">
+                      "{visibleMessages[0].content}"
+                   </p>
+                </div>
+                <span className="text-caption text-muted uppercase tracking-widest font-semibold">
+                   {visibleMessages[0].role === "user" ? "You said" : "AI Response"}
+                </span>
+             </div>
+          )}
+          
+          {reviewText !== null && (
+            <div className="flex flex-col max-w-[90%] ml-auto items-end animate-in fade-in slide-in-from-bottom-2">
+              <span className="text-caption text-muted mb-1 uppercase tracking-wider">Review Transcription</span>
+              <div className="w-full bg-canvas border-2 border-primary rounded-2xl p-3 shadow-md space-y-3 rounded-tr-none">
+                <Textarea 
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                  className="min-h-[80px] border-none focus-visible:ring-0 resize-none text-body-md bg-transparent"
+                  placeholder="What did you say?"
+                />
+                <div className="flex justify-end gap-2 pr-1 pb-1">
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={handleCancelReview}
+                    className="text-muted hover:text-error hover:bg-error/10 hover:border-error/20 rounded-lg"
+                  >
+                    <X className="w-4 h-4 mr-1" /> Clear
+                  </Button>
+                  <Button 
+                    size="sm" 
+                    onClick={handleConfirmReview}
+                    className="bg-primary text-on-primary rounded-lg shadow-sm hover:translate-y-[-1px] transition-transform"
+                  >
+                    <Send className="w-4 h-4 mr-1" /> Send
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isProcessing && !reviewText && (
+            <div className={cn(
+              "flex items-center space-x-2 text-muted animate-pulse",
+              showChatHistory ? "mr-auto" : "justify-center w-full mt-8"
+            )}>
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <span className="text-body-md font-medium">Processing...</span>
             </div>
           )}
         </div>
@@ -96,7 +181,7 @@ export function VoiceInterface() {
                 ? "bg-signature-coral scale-110 shadow-lg" 
                 : "bg-primary"
             )}
-            disabled={isProcessing}
+            disabled={isProcessing || reviewText !== null}
           >
             {isRecording ? (
               <MicOff className="w-8 h-8 text-on-primary" />
