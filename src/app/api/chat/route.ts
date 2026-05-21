@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 
 const SIDECAR_URL = process.env.SIDECAR_URL || "http://localhost:8000";
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-const OPENAI_API_URL = process.env.OPENAI_API_URL || "https://api.openai.com/v1/chat/completions";
-const LLM_MODEL = process.env.LLM_MODEL || "gpt-3.5-turbo";
 
 export async function POST(req: NextRequest) {
   try {
+    const cookieStore = await cookies();
+    const apiUrl = cookieStore.get("api_url")?.value || process.env.OPENAI_API_URL || "https://api.openai.com/v1/chat/completions";
+    const apiKey = cookieStore.get("api_key")?.value || process.env.OPENAI_API_KEY;
+    const model = cookieStore.get("api_model")?.value || process.env.LLM_MODEL || "gpt-3.5-turbo";
+
+    // Ensure apiUrl is the completions endpoint if it's just the base v1
+    const finalApiUrl = apiUrl.endsWith("/chat/completions") ? apiUrl : `${apiUrl.replace(/\/$/, "")}/chat/completions`;
+
     const formData = await req.formData();
+
     const audioFile = formData.get("audio") as Blob;
 
     if (!audioFile) {
@@ -34,14 +41,14 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. LLM: Get response from OpenAI
-    const llmResponse = await fetch(OPENAI_API_URL, {
+    const llmResponse = await fetch(finalApiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${OPENAI_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: LLM_MODEL,
+        model: model,
         messages: [
           { role: "system", content: "You are a helpful conversational AI. Keep your responses concise and friendly for voice interaction." },
           { role: "user", content: userText },

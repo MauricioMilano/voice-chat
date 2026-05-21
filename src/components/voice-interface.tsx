@@ -2,12 +2,14 @@
 
 import { useSpeech } from "@/hooks/use-speech";
 import { Button } from "@/components/ui/button";
-import { Mic, MicOff, Loader2, StopCircle } from "lucide-react";
+import { Mic, MicOff, Loader2, StopCircle, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useEffect, useRef } from "react";
+import { SettingsModal } from "./settings-modal";
 
 export function VoiceInterface() {
+
   const {
     isRecording,
     isProcessing,
@@ -31,9 +33,12 @@ export function VoiceInterface() {
   return (
     <div className="flex flex-col h-[80vh] w-full max-w-2xl mx-auto bg-white border border-hairline rounded-lg overflow-hidden shadow-sm">
       {/* Header */}
-      <div className="p-6 border-b border-hairline bg-canvas">
-        <h1 className="text-display-md text-ink font-normal">Voice AI Assistant</h1>
-        <p className="text-body-md text-muted mt-2">GPU-Accelerated Conversational Interface</p>
+      <div className="p-6 border-b border-hairline bg-canvas flex justify-between items-center">
+        <div>
+          <h1 className="text-display-md text-ink font-normal">Voice AI Assistant</h1>
+          <p className="text-body-md text-muted mt-2">GPU-Accelerated Conversational Interface</p>
+        </div>
+        <SettingsModal />
       </div>
 
       {/* Message List */}
