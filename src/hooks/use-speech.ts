@@ -134,6 +134,7 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let assistantContent = "";
+      let responseBuffer = "";
       
       setMessages(prev => [...prev, { role: "assistant", content: "" }]);
 
@@ -141,8 +142,9 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n");
+        responseBuffer += decoder.decode(value, { stream: true });
+        const lines = responseBuffer.split(/\r?\n/);
+        responseBuffer = lines.pop() ?? "";
 
         for (const line of lines) {
           if (!line.trim()) continue;
@@ -162,6 +164,25 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
           } catch (e) {
             // Partial JSON
           }
+        }
+      }
+
+      if (responseBuffer.trim()) {
+        try {
+          const data = JSON.parse(responseBuffer.trim());
+          if (data.text) {
+            assistantContent += (assistantContent ? " " : "") + data.text;
+            setMessages(prev => {
+              const newMessages = [...prev];
+              newMessages[newMessages.length - 1].content = assistantContent;
+              return newMessages;
+            });
+          }
+          if (data.audio) {
+            await playAudio(data.audio);
+          }
+        } catch (e) {
+          console.error("Failed to parse buffered response chunk", e);
         }
       }
     } catch (err) {
@@ -204,6 +225,7 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let assistantContent = "";
+      let responseBuffer = "";
       
       setMessages(prev => [...prev, { role: "assistant", content: "" }]);
 
@@ -211,8 +233,9 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n");
+        responseBuffer += decoder.decode(value, { stream: true });
+        const lines = responseBuffer.split(/\r?\n/);
+        responseBuffer = lines.pop() ?? "";
 
         for (const line of lines) {
           if (!line.trim()) continue;
@@ -232,6 +255,25 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
           } catch (e) {
             // Partial JSON
           }
+        }
+      }
+
+      if (responseBuffer.trim()) {
+        try {
+          const data = JSON.parse(responseBuffer.trim());
+          if (data.text) {
+            assistantContent += (assistantContent ? " " : "") + data.text;
+            setMessages(prev => {
+              const newMessages = [...prev];
+              newMessages[newMessages.length - 1].content = assistantContent;
+              return newMessages;
+            });
+          }
+          if (data.audio) {
+            await playAudio(data.audio);
+          }
+        } catch (e) {
+          console.error("Failed to parse buffered response chunk", e);
         }
       }
     } catch (err) {

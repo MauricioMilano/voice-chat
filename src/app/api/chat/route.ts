@@ -83,8 +83,7 @@ export async function POST(req: NextRequest) {
                      "1. NUNCA use Markdown (sem negrito, itálico, listas com símbolos ou hashtags).\n" +
                      "2. Responda em texto simples e fluido, como se estivesse falando.\n" +
                      "3. Para listas, use palavras de transição como 'primeiro', 'em seguida', 'por fim', em vez de números ou pontos.\n" +
-                     "4. Escreva números e símbolos por extenso quando for mais natural para a leitura (ex: '20 por cento' em vez de '20%').\n" +
-                     "5. Mantenha as respostas concisas e diretas para manter o ritmo da conversa."
+                     "4. Escreva números e símbolos por extenso quando for mais natural para a leitura (ex: '20 por cento' em vez de '20%')."
           },
           { role: "user", content: userText },
         ],
@@ -99,6 +98,7 @@ export async function POST(req: NextRequest) {
     const reader = llmResponse.body.getReader();
     const decoder = new TextDecoder();
     let currentChunk = "";
+    let llmBuffer = "";
 
     const stream = new ReadableStream({
       async start(controller) {
@@ -107,8 +107,9 @@ export async function POST(req: NextRequest) {
             const { done, value } = await reader.read();
             if (done) break;
 
-            const chunk = decoder.decode(value, { stream: true });
-            const lines = chunk.split("\n");
+            llmBuffer += decoder.decode(value, { stream: true });
+            const lines = llmBuffer.split(/\r?\n/);
+            llmBuffer = lines.pop() ?? "";
 
             for (const line of lines) {
               if (line.trim() === "") continue;
@@ -161,6 +162,21 @@ export async function POST(req: NextRequest) {
                 } catch (e) {
                   // Ignore JSON parse errors for incomplete lines
                 }
+              }
+            }
+          }
+
+          if (llmBuffer.trim().startsWith("data: ")) {
+            const data = llmBuffer.trim().slice(6).trim();
+            if (data && data !== "[DONE]") {
+              try {
+                const json = JSON.parse(data);
+                const content = json.choices[0]?.delta?.content || "";
+                if (content) {
+                  currentChunk += content;
+                }
+              } catch (e) {
+                console.error("Failed to parse final buffered SSE chunk", e);
               }
             }
           }
