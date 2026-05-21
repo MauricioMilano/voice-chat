@@ -3,6 +3,16 @@ import { cookies } from "next/headers";
 
 const SIDECAR_URL = process.env.SIDECAR_URL || "http://localhost:8000";
 
+/**
+ * Sanitizes text for TTS by removing Markdown markers and normalizing spaces.
+ */
+function sanitizeForTTS(text: string): string {
+  return text
+    .replace(/(\*\*|\*|__|_|#|`|\[.*?\]\(.*?\))/g, "") // Remove common markdown
+    .replace(/\s+/g, " ") // Normalize whitespace
+    .trim();
+}
+
 export async function POST(req: NextRequest) {
   try {
     const cookieStore = await cookies();
@@ -66,7 +76,16 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         model: model,
         messages: [
-          { role: "system", content: "Você é um assistente de IA conversacional prestativo. Responda sempre em Português (Brasil). Mantenha suas respostas concisas e amigáveis para interação por voz." },
+          { 
+            role: "system", 
+            content: "Você é um assistente de IA conversacional prestativo e amigável. Responda sempre em Português (Brasil).\n\n" +
+                     "### REGRAS CRÍTICAS PARA VOZ:\n" +
+                     "1. NUNCA use Markdown (sem negrito, itálico, listas com símbolos ou hashtags).\n" +
+                     "2. Responda em texto simples e fluido, como se estivesse falando.\n" +
+                     "3. Para listas, use palavras de transição como 'primeiro', 'em seguida', 'por fim', em vez de números ou pontos.\n" +
+                     "4. Escreva números e símbolos por extenso quando for mais natural para a leitura (ex: '20 por cento' em vez de '20%').\n" +
+                     "5. Mantenha as respostas concisas e diretas para manter o ritmo da conversa."
+          },
           { role: "user", content: userText },
         ],
         stream: true,
@@ -102,9 +121,17 @@ export async function POST(req: NextRequest) {
                   if (content) {
                     currentChunk += content;
 
-                    // Check for sentence boundaries
-                    if (/[.!?\n]/.test(content)) {
-                      const textToSynthesize = currentChunk.trim();
+                    // Criteria for natural chunking:
+                    // 1. Hard break: . ! ? or newline
+                    // 2. Soft break: , ; : or — AND accumulated length > 50
+                    // 3. Fallback: space AND accumulated length > 100
+                    const hasHardBreak = /[.!?\n]/.test(content);
+                    const hasSoftBreak = /[,;:—]/.test(content) && currentChunk.length > 50;
+                    const hasFallbackBreak = /\s/.test(content) && currentChunk.length > 100;
+
+                    if (hasHardBreak || hasSoftBreak || hasFallbackBreak) {
+                      const textToSynthesize = sanitizeForTTS(currentChunk);
+                      
                       if (textToSynthesize) {
                         try {
                           const ttsResponse = await fetch(`${SIDECAR_URL}/tts`, {
@@ -141,17 +168,18 @@ export async function POST(req: NextRequest) {
           // Handle any remaining text
           if (currentChunk.trim()) {
             try {
+              const textToSynthesize = sanitizeForTTS(currentChunk);
               const ttsResponse = await fetch(`${SIDECAR_URL}/tts`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: currentChunk.trim() }),
+                body: JSON.stringify({ text: textToSynthesize }),
               });
               if (ttsResponse.ok) {
                 const audioBlob = await ttsResponse.blob();
                 const audioArrayBuffer = await audioBlob.arrayBuffer();
                 const audioBase64 = Buffer.from(audioArrayBuffer).toString("base64");
                 controller.enqueue(JSON.stringify({
-                  text: currentChunk.trim(),
+                  text: textToSynthesize,
                   audio: audioBase64,
                   isFinal: true
                 }) + "\n");

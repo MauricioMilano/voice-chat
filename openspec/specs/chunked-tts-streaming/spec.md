@@ -4,11 +4,26 @@
 TBD - created by archiving change chunked-streaming-tts. Update Purpose after archive.
 ## Requirements
 ### Requirement: Chunked Text Splitting
-The backend system SHALL split the incoming LLM text stream into chunks based on sentence boundaries (. ! ? \n) to prepare for TTS synthesis.
+The backend system SHALL split the incoming LLM text stream into chunks based on natural conversational boundaries.
 
-#### Scenario: Text stream with multiple sentences
-- **WHEN** the LLM sends "Hello there! How can I help you today?"
-- **THEN** the system SHALL emit two separate chunks: "Hello there!" and "How can I help you today?"
+#### Scenario: Immediate Hard Breaks
+- **WHEN** the LLM sends ". ! ? \n"
+- **THEN** the system SHALL emit the chunk immediately to minimize perceived latency.
+
+#### Scenario: Conditional Soft Breaks
+- **WHEN** the LLM sends ", ; : —" AND the current chunk length exceeds 50 characters
+- **THEN** the system SHALL emit the chunk to prevent excessive delay in long clauses.
+
+#### Scenario: Length-based Fallback
+- **WHEN** the current chunk exceeds 100 characters AND a space char is encountered
+- **THEN** the system SHALL emit the chunk as a fallback if no other punctuation is found.
+
+### Requirement: Plain Text Sanitization
+The system SHALL remove any Markdown markers and normalize whitespace before sending chunks to the TTS engine.
+
+#### Scenario: Markdown Removal
+- **WHEN** a chunk contains "**bold text**" or "[link](url)"
+- **THEN** the system SHALL strip the markers and send only the plain text "bold text" or "link" to the TTS engine.
 
 ### Requirement: Sequential Audio Delivery
 The system SHALL deliver audio chunks to the frontend in the same order as the corresponding text chunks.
