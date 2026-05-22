@@ -1,0 +1,228 @@
+# Componentes de Interface — UI Components
+
+## Visão Geral
+
+A interface usa **Shadcn/UI** (primitivos Radix UI + Tailwind CSS) como biblioteca principal de componentes. Todo o código segue as regras documentadas em `AI_RULES.md`.
+
+## Estrutura de Componentes
+
+```
+src/components/
+├── voice-interface.tsx          # Interface principal de voz
+├── settings-modal.tsx           # Modal de configurações do LLM
+├── made-with-dyad.tsx           # Footer com link "Made with Dyad"
+└── ui/                          # Shadcn/UI components reutilizáveis
+    ├── button.tsx               # Botão estilizado
+    ├── dialog.tsx               # Diálogo modal (usado em SettingsModal)
+    ├── input.tsx                # Input de texto
+    ├── scroll-area.tsx          # Scroll com área (usado em VoiceInterface)
+    ├── select.tsx               # Select dropdown (modelos LLM)
+    ├── sonner.tsx               # Toasts de notificação
+    ├── label.tsx                # Label para formulários
+    └── ...                      # Outros componentes Radix UI
+```
+
+---
+
+## `VoiceInterface` — Componente Principal (`src/components/voice-interface.tsx`)
+
+O componente central que o usuário vê ao acessar a aplicação. Renderiza uma interface completa de assistente de voz em tela cheia.
+
+### Estrutura do Layout
+
+```
+┌──────────────────────────────────────┐
+│  HEADER                              │
+│  Voice AI Assistant                  │
+│  GPU-Accelerated Conversational...   │  [Settings button]
+├──────────────────────────────────────┤
+│                                      │
+│  CHAT AREA (ScrollArea)              │
+│  ┌─────────────────┐                 │
+│  │ AI: Olá, ...    │                 │
+│  │                 │                 │
+│  │ You: Como vai?  │                 │
+│  └─────────────────┘                 │
+│                                      │
+│  ┌────────────────────────────────┐   │
+│  │ Review Transcription           │   │
+│  │ [TextArea editable]            │   │
+│  │ [Clear] [Send]                 │   │
+│  └────────────────────────────────┘   │
+│                                      │
+│  [Processing...]                     │
+├──────────────────────────────────────┤
+│  CONTROLS                            │
+│      [⏹ STOP / ● MIC]                │
+│         RECORDING...                 │
+│     ░░░░░ (animated bars)            │
+└──────────────────────────────────────┘
+```
+
+### Propriedades e Estados Internos
+
+| Estado | Tipo | Uso |
+|--------|------|-----|
+| `isRecording` | boolean (do useSpeech) | Controla estado visual do botão mic |
+| `isProcessing` | boolean (do useSpeech) | Mostra "PROCESSING..." + spinner |
+| `messages` | array (do useSpeech) | Mensagens exibidas no chat |
+| `reviewText` | string \| null (local state) | Texto sendo revisado antes do envio |
+
+### Exibição de Mensagens — Dois Modos
+
+Dependendo da configuração `showChatHistory`:
+
+**Modo histórico completo (`showChatHistory = true`):**
+- Todas as mensagens visíveis em scroll vertical
+- User à direita, AI à esquerda (como WhatsApp/iMessage)
+- Cada mensagem tem label "You" ou "AI" acima
+
+**Modo minimalista (`showChatHistory = false`):**
+- Exibe apenas a última interação centralizada na tela
+- Estilo "foco": grande e destacado
+- "You said: [texto]" ou "AI Response: [texto]"
+
+### Botão de Gravação (Mic)
+
+```tsx
+<Button
+    onClick={handleMicClick}
+    className={cn(
+        "w-20 h-20 rounded-full transition-all duration-200",
+        isRecording 
+            ? "bg-signature-coral scale-110 shadow-lg" 
+            : "bg-primary"
+    )}
+>
+    {isRecording ? <StopCircle /> : <Mic />}
+</Button>
+```
+
+**Estados:**
+| Estado | Cor | Efeito | Ícone |
+|--------|-----|--------|-------|
+| **Gravando** | `signature-coral` (vermelho suave) | Escala 1.1x + sombra | StopCircle |
+| **Pronto** | `primary` (azul primário) | Normal | Mic |
+| **Processing** | Disabled, cor primária | Desabilitado | — |
+
+### Indicador de Gravação (Barras Animadas)
+
+```tsx
+{isRecording && (
+    <div className="flex space-x-1 items-center h-4">
+        {[...Array(5)].map((_, i) => (
+            <div style={{ 
+                height: `${Math.random() * 100}%`,
+                animationDelay: `${i * 0.1}s`
+            }} />
+        ))}
+    </div>
+)}
+```
+
+Cria um efeito de equalizador visual com 5 barras animando em sequência.
+
+### Área de Review STT (`reviewText !== null`)
+
+Quando o toggle "Review Transcription" está ativado:
+1. Gravação para → transcreve via `/api/chat?only_stt=true`
+2. Exibe textarea editável no topo do chat (com fundo `bg-canvas`)
+3. Botões "Clear" e "Send" para cancelar ou confirmar
+4. Ao enviar, adiciona ao histórico como mensagem user
+
+---
+
+## `SettingsModal` — Modal de Configurações (`src/components/settings-modal.tsx`)
+
+### Estrutura do Modal
+
+```
+┌──────────────────────────┐
+│  API Configuration       │
+├──────────────────────────┤
+│                          │
+│  Server URL: [______]    │
+│  API Key:     [______]   │
+│                          │
+│  Model:      [___][🔄]   │
+│                  (fetch) │
+│                          │
+│  Review Transcription: ON | OFF  │
+│  Show Chat History:    ON | OFF  │
+│                          │
+│             [Save Changes] │
+└──────────────────────────┘
+```
+
+### Campos e Funcionalidades
+
+| Campo | Tipo Input | Default | Descrição |
+|-------|-----------|---------|-----------|
+| **Server URL** | `Input` text | LM Studio local | Base URL do LLM (OpenAI-compatible) |
+| **API Key** | `Input` password | `lm-studio` | Chave de autenticação |
+| **Model** | `Select` dropdown | Primeiro da lista | Modelo LLM ativo |
+| **Review STT** | Switch | `false` | Ativar revisão antes do envio |
+| **Show Chat History** | Switch | `true` | Ver histórico completo ou apenas último |
+
+### Fetch de Modelos Dinâmico (`fetchModels()`)
+
+```typescript
+const fetchModels = async () => {
+    const response = await fetch(`${apiUrl}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    
+    const data = await response.json();
+    const modelNames = data.data.map((m) => m.id);  // OpenAI-style
+    setModels(modelNames);
+};
+```
+
+Usa o padrão de API compatível com OpenAI para listar modelos disponíveis no servidor.
+
+---
+
+## `MadeWithDyad` (`src/components/made-with-dyad.tsx`)
+
+Componente simples — link footer para `https://www.dyad.sh/`:
+
+```tsx
+<a href="https://www.dyad.sh/" target="_blank" rel="noopener noreferrer">
+    Made with Dyad
+</a>
+```
+
+---
+
+## Shadcn/UI Components Utilizados
+
+| Componente | Arquivo | Uso no Projeto |
+|------------|---------|----------------|
+| `Button` | `/ui/button.tsx` | Botões de controle, ações do modal |
+| `Dialog` + `DialogContent` | `/ui/dialog.tsx` | Modal SettingsModal |
+| `Input` | `/ui/input.tsx` | Campos de texto no settings |
+| `Select` | `/ui/select.tsx` | Seleção de modelos LLM |
+| `ScrollArea` | `/ui/scroll-area.tsx` | Chat scrollable com scroll oculto |
+| `Switch` | `/ui/switch.tsx` | Toggles em SettingsModal |
+| `Textarea` | `/ui/textarea.tsx` | Review STT (textarea editável) |
+| `Label` | `/ui/label.tsx` | Labels dos formulários |
+| `Sonner` (`Toaster`) | `/ui/sonner.tsx` | Toasts de notificação |
+
+---
+
+## Design System — Variáveis e Tokens CSS
+
+O projeto usa classes Tailwind com tokens customizados definidos em `globals.css`:
+
+| Token | Uso |
+|-------|-----|
+| `bg-canvas`, `text-ink`, `text-muted` | Fundo principal e textos |
+| `bg-surface-soft`, `border-hairline` | Superfícies elevadas e bordas finas |
+| `bg-primary`, `text-on-primary` | Cor primária (azul) para ações |
+| `bg-signature-coral`, `text-error` | Cor de destaque (vermelho/coral) |
+| `text-display-*`, `text-title-*`, `text-body-md`, `text-caption` | Tipografia hierárquica |
+
+### Fontes Utilizadas
+
+- **Sans**: Geist Sans (`--font-geist-sans`) — textos principais
+- **Mono**: Geist Mono (`--font-geist-mono`) — código/monospace (não usado diretamente, mas disponível)
