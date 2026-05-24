@@ -3,12 +3,14 @@
 import { useSpeech } from "@/hooks/use-speech";
 import { useSettings } from "@/hooks/use-settings";
 import { Button } from "@/components/ui/button";
-import { Mic, MicOff, Loader2, StopCircle, Settings, Send, X } from "lucide-react";
+import { Mic, MicOff, Loader2, StopCircle, Settings, Send, X, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useEffect, useRef, useState } from "react";
 import { SettingsModal } from "./settings-modal";
 import { Textarea } from "@/components/ui/textarea";
+import { ToolCallRow } from "./tool-call-row";
+import type { Message } from "@/lib/message-types";
 
 export function VoiceInterface() {
   const { reviewSTT, showChatHistory } = useSettings();
@@ -19,6 +21,8 @@ export function VoiceInterface() {
     isProcessing,
     messages,
     setMessages,
+    toolCalls,
+    clearHistory,
     startRecording,
     stopRecording,
     stopPlayback,
@@ -118,6 +122,14 @@ export function VoiceInterface() {
             </div>
           ))}
 
+          {showChatHistory && toolCalls.length > 0 && (
+            <div className="space-y-2 mr-auto w-full max-w-[85%]">
+              {toolCalls.map((tc) => (
+                <ToolCallRow key={tc.id} call={tc} />
+              ))}
+            </div>
+          )}
+
           {!showChatHistory && visibleMessages.length > 0 && (
              <div className="flex flex-col items-center justify-center h-full text-center space-y-4 animate-in fade-in zoom-in-95">
                 <div className="bg-surface-soft p-6 rounded-full border border-hairline shadow-inner">
@@ -203,6 +215,18 @@ export function VoiceInterface() {
               title="Stop AI Voice"
             >
               <StopCircle className="w-6 h-6" />
+            </Button>
+          )}
+
+          {messages.length > 0 && !isRecording && !isProcessing && (
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={clearHistory}
+              className="w-12 h-12 rounded-full border-hairline text-muted hover:text-destructive"
+              title="Clear conversation"
+            >
+              <Trash2 className="w-5 h-5" />
             </Button>
           )}
         </div>
