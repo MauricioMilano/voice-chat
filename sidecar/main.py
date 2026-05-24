@@ -1,4 +1,6 @@
 import io
+import os
+os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import StreamingResponse
 from stt import Transcriber

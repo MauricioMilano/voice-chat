@@ -7,7 +7,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 class Transcriber:
-    def __init__(self, model_size="tiny", device="cuda", compute_type="float16"):
+    def __init__(self, model_size="large-v3", device="cuda", compute_type="float16"):
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
@@ -40,8 +40,15 @@ class Transcriber:
                 self._initialize_model()
             
             audio_file = io.BytesIO(audio_bytes)
-            # Adicionado language="pt" para forçar a detecção de português e melhorar a precisão
-            segments, info = self.model.transcribe(audio_file, beam_size=5, language="pt")
+            segments, info = self.model.transcribe(
+                audio_file,
+                language="pt",
+                beam_size=10,
+                vad_filter=True,
+                vad_parameters=dict(min_silence_duration_ms=500),
+                condition_on_previous_text=True,
+                initial_prompt="Transcrição em português brasileiro.",
+            )
             text = " ".join([segment.text for segment in segments]).strip()
             return text
         except Exception as e:
