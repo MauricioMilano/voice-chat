@@ -110,12 +110,19 @@ curl -X POST http://localhost:8000/tts \
 
 ## Integração com o Frontend
 
-No `src/app/api/chat/route.ts`, as chamadas ao sidecar são feitas via:
+As chamadas ao sidecar são encapsuladas em `src/app/api/chat/sidecar.ts`:
 
-- **STT:** `fetch('http://localhost:8000/stt', { method: 'POST', body: formData })`
-- **TTS:** `fetch('http://localhost:8000/tts', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text}) })`
+```typescript
+// STT: Blob de áudio → texto transcrito
+transcribeAudio(audioBlob: Blob, sidecarUrl: string): Promise<string>
 
-A URL do sidecar é configurável via variável de ambiente ou hardcoded no código (`SIDECAR_URL`).
+// TTS: texto → base64 WAV
+synthesizeText(text: string, sidecarUrl: string): Promise<string>
+```
+
+`transcribeAudio` é chamado em `route.ts` ao receber áudio multipart. `synthesizeText` é chamado em `pipeline.ts` dentro do loop agentico para cada chunk de texto.
+
+A URL do sidecar é resolvida em `config.ts` a partir da variável de ambiente `SIDECAR_URL` (default: `http://localhost:8000`).
 
 ## Fallback GPU → CPU no STT
 

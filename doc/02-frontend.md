@@ -35,6 +35,11 @@ O frontend é uma aplicação Next.js 15.5 com App Router, React 19 e TypeScript
 - **date-fns** — Manipulação de datas
 - **sonner** — Notificações toast
 
+### Ferramentas e MCP
+- **mathjs** — Avaliação segura de expressões matemáticas (sem `eval`)
+- **duck-duck-scrape** — Web search via DuckDuckGo
+- **@modelcontextprotocol/sdk** — Suporte a MCP (SSE, Streamable HTTP, stdio)
+
 ### Formulários
 - **react-hook-form** + **@hookform/resolvers** — Gestão de formulários com validação
 - **zod** — Esquema de validação
@@ -46,14 +51,27 @@ src/
 ├── app/                    # Rotas e páginas Next.js (App Router)
 │   ├── layout.tsx          # Layout root da aplicação
 │   ├── page.tsx            # Página inicial (página padrão)
-│   └── api/chat/route.ts   # Rota API para processamento de chat
+│   └── api/
+│       ├── chat/
+│       │   ├── route.ts        # Orquestrador slim (POST /api/chat)
+│       │   ├── config.ts       # resolveConfig() — lê cookies e env
+│       │   ├── sidecar.ts      # transcribeAudio(), synthesizeText()
+│       │   ├── pipeline.ts     # runAgenticPipeline() — loop agentico NDJSON
+│       │   └── tools/          # Registro de ferramentas (built-in + MCP)
+│       └── mcp/
+│           └── probe/route.ts  # POST /api/mcp/probe — testa servidores MCP
 ├── components/             # Componentes React
+│   ├── voice-interface.tsx # Interface principal de voz
+│   ├── settings-modal.tsx  # Modal de configurações (4 abas)
+│   ├── tool-call-row.tsx   # Row colapsável para tool calls
 │   └── ui/                 # Componentes UI reutilizáveis (Shadcn/UI)
 ├── hooks/                  # Hooks customizados
-│   ├── use-speech.ts       # Hook principal: gravação, transcrição e streaming
-│   ├── use-settings.tsx    # Contexto de configurações do usuário
+│   ├── use-speech.ts       # Hook principal: gravação, histórico, streaming
+│   ├── use-settings.tsx    # Contexto de configurações + MCP servers
 │   └── use-mobile.tsx      # Detecção de dispositivo móvel
-└── lib/                    # Utilitários (ex.: cn)
+└── lib/                    # Utilitários compartilhados
+    ├── utils.ts            # cn(), nanoid()
+    └── message-types.ts    # Message, StreamEvent, MCPServerConfig
 ```
 
 ## Arquivos Principais

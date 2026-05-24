@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import type { Message, StreamEvent, MCPServerConfig } from "@/lib/message-types";
+import type { Message, StreamEvent, MCPServerConfig, TimelineItem } from "@/lib/message-types";
 
 const HISTORY_KEY = "voice_history";
+const TIMELINE_KEY = "voice_timeline";
 const MAX_HISTORY = 100;
 
 function loadHistory(): Message[] {
@@ -17,7 +18,6 @@ function loadHistory(): Message[] {
 }
 
 function saveHistory(messages: Message[]) {
-  // Preserve system messages; trim oldest non-system if over cap
   const nonSystem = messages.filter((m) => m.role !== "system");
   const trimmed = nonSystem.slice(-MAX_HISTORY);
   try {
@@ -25,6 +25,23 @@ function saveHistory(messages: Message[]) {
   } catch {}
 }
 
+function loadTimeline(): TimelineItem[] {
+  try {
+    const raw = localStorage.getItem(TIMELINE_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw) as TimelineItem[];
+  } catch {
+    return [];
+  }
+}
+
+function saveTimeline(items: TimelineItem[]) {
+  try {
+    localStorage.setItem(TIMELINE_KEY, JSON.stringify(items));
+  } catch {}
+}
+
+// Keep for backward-compat with ToolCallRow
 export interface ToolCallEntry {
   id: string;
   name: string;
@@ -38,9 +55,19 @@ export interface ToolCallEntry {
 export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
+  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
   const [history, setHistory] = useState<Message[]>([]);
-  const [toolCalls, setToolCalls] = useState<ToolCallEntry[]>([]);
+
+  // Ref so consumeStream can read the latest timeline synchronously for saving
+  const timelineRef = useRef<TimelineItem[]>([]);
+
+  const updateTimeline = useCallback((updater: (prev: TimelineItem[]) => TimelineItem[]) => {
+    setTimeline((prev) => {
+      const next = updater(prev);
+      timelineRef.current = next;
+      return next;
+    });
+  }, []);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -50,21 +77,21 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
   const isPlayingRef = useRef(false);
 
   useEffect(() => {
-    const saved = loadHistory();
-    if (saved.length > 0) {
-      setHistory(saved);
-      const displayMsgs = saved
-        .filter((m) => m.role === "user" || (m.role === "assistant" && (m as any).content))
-        .map((m) => ({ role: m.role, content: (m as any).content as string }));
-      setMessages(displayMsgs);
+    const savedHistory = loadHistory();
+    const savedTimeline = loadTimeline();
+    if (savedHistory.length > 0) setHistory(savedHistory);
+    if (savedTimeline.length > 0) {
+      timelineRef.current = savedTimeline;
+      setTimeline(savedTimeline);
     }
   }, []);
 
   const clearHistory = useCallback(() => {
     localStorage.removeItem(HISTORY_KEY);
+    localStorage.removeItem(TIMELINE_KEY);
     setHistory([]);
-    setMessages([]);
-    setToolCalls([]);
+    timelineRef.current = [];
+    setTimeline([]);
   }, []);
 
   const stopPlayback = useCallback(() => {
@@ -153,7 +180,8 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
     const turnToolCalls: ToolCallEntry[] = [];
     const newMessages: Message[] = [];
 
-    setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
+    // Push user message to the unified timeline
+    updateTimeline((prev) => [...prev, { kind: "user", content: userMessage }]);
 
     while (true) {
       const { done, value } = await reader.read();
@@ -169,10 +197,14 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
 
           if (event.type === "text") {
             assistantContent += (assistantContent ? " " : "") + event.text;
-            setMessages((prev) => {
-              const next = [...prev];
-              next[next.length - 1] = { role: "assistant", content: assistantContent };
-              return next;
+            updateTimeline((prev) => {
+              const last = prev[prev.length - 1];
+              if (last?.kind === "assistant") {
+                const next = [...prev];
+                next[next.length - 1] = { kind: "assistant", content: assistantContent };
+                return next;
+              }
+              return [...prev, { kind: "assistant", content: assistantContent }];
             });
             if (event.audio) await playAudio(event.audio);
           } else if (event.type === "tool_call") {
@@ -181,13 +213,16 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
               ...(event.mcpServer ? { mcpServer: event.mcpServer } : {}),
             };
             turnToolCalls.push(entry);
-            setToolCalls((prev) => [...prev, entry]);
+            updateTimeline((prev) => [
+              ...prev,
+              { kind: "tool", id: event.id, name: event.name, args: event.args, ...(event.mcpServer ? { mcpServer: event.mcpServer } : {}) },
+            ]);
           } else if (event.type === "tool_result") {
-            setToolCalls((prev) =>
-              prev.map((tc) =>
-                tc.id === event.id
-                  ? { ...tc, result: event.result, durationMs: event.durationMs, isError: event.isError }
-                  : tc
+            updateTimeline((prev) =>
+              prev.map((item) =>
+                item.kind === "tool" && item.id === event.id
+                  ? { ...item, result: event.result, durationMs: event.durationMs, isError: event.isError }
+                  : item
               )
             );
             const idx = turnToolCalls.findIndex((tc) => tc.id === event.id);
@@ -220,6 +255,7 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
             const updated = [...currentHistory, ...newMessages];
             setHistory(updated);
             saveHistory(updated);
+            saveTimeline(timelineRef.current);
           }
         } catch {}
       }
@@ -257,7 +293,6 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
     }
     if (!userText) { setIsProcessing(false); return; }
 
-    setMessages((prev) => [...prev, { role: "user", content: userText }]);
     const settings = getRequestSettings();
     const currentHistory = history;
 
@@ -323,10 +358,8 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
   return {
     isRecording,
     isProcessing,
-    messages,
-    setMessages,
+    timeline,
     history,
-    toolCalls,
     clearHistory,
     startRecording,
     stopRecording,

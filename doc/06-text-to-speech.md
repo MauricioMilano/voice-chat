@@ -84,28 +84,27 @@ async def text_to_speech(data: dict):
 - Retorna um **stream contínuo** de WAV (`StreamingResponse`)
 - O cliente Next.js converte esse stream em blob → arrayBuffer → base64
 
-### 2. Chamado pelo Orquestrador — `src/app/api/chat/route.ts`
+### 2. Chamado pelo Backend — `src/app/api/chat/sidecar.ts`
 
 ```typescript
-const ttsResponse = await fetch(`${SIDECAR_URL}/tts`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: sanitizeForTTS(currentChunk) }),
-});
-
-if (ttsResponse.ok) {
-    const audioBlob = await ttsResponse.blob();
-    const arrayBuffer = await audioBlob.arrayBuffer();
-    const base64 = Buffer.from(arrayBuffer).toString("base64");
-    
-    controller.enqueue(JSON.stringify({ text, audio: base64 }) + "\n");
+export async function synthesizeText(text: string, sidecarUrl: string): Promise<string> {
+    const response = await fetch(`${sidecarUrl}/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+    });
+    const blob = await response.blob();
+    const arrayBuffer = await blob.arrayBuffer();
+    return Buffer.from(arrayBuffer).toString("base64");
 }
 ```
 
 **Fluxo de conversão:**
 1. StreamingResponse (FastAPI) → blob (JavaScript)
 2. blob → arrayBuffer (buffer binário)
-3. arrayBuffer → base64 (string para enviar via NDJSON ao cliente)
+3. arrayBuffer → base64 (string para enviar no evento NDJSON `{type:"text", audio}`)
+
+Esta função é chamada em `pipeline.ts` para cada chunk de texto do LLM durante a fase de síntese (somente na iteração final com `finish_reason = "stop"`).
 
 ### 3. Reprodução no Cliente — `src/hooks/use-speech.ts`
 

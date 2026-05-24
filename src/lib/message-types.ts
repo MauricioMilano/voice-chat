@@ -20,6 +20,11 @@ export type StreamEvent =
   | { type: "final" }
   | { type: "error"; message: string };
 
+export type TimelineItem =
+  | { kind: "user"; content: string }
+  | { kind: "assistant"; content: string }
+  | { kind: "tool"; id: string; name: string; args: unknown; mcpServer?: string; result?: string; durationMs?: number; isError?: boolean };
+
 export interface MCPServerConfig {
   id: string;
   name: string;

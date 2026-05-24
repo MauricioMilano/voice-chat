@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, Wrench, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ToolCallEntry } from "@/hooks/use-speech";
+import type { TimelineItem } from "@/lib/message-types";
+
+type ToolItem = Extract<TimelineItem, { kind: "tool" }>;
 
 interface ToolCallRowProps {
-  call: ToolCallEntry;
+  call: ToolItem;
 }
 
 export function ToolCallRow({ call }: ToolCallRowProps) {

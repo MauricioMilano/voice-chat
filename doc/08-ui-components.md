@@ -9,17 +9,23 @@ A interface usa **Shadcn/UI** (primitivos Radix UI + Tailwind CSS) como bibliote
 ```
 src/components/
 ├── voice-interface.tsx          # Interface principal de voz
-├── settings-modal.tsx           # Modal de configurações do LLM
+├── settings-modal.tsx           # Modal de configurações (4 abas)
+├── tool-call-row.tsx            # Row colapsável para tool calls
 ├── made-with-dyad.tsx           # Footer com link "Made with Dyad"
 └── ui/                          # Shadcn/UI components reutilizáveis
-    ├── button.tsx               # Botão estilizado
-    ├── dialog.tsx               # Diálogo modal (usado em SettingsModal)
-    ├── input.tsx                # Input de texto
-    ├── scroll-area.tsx          # Scroll com área (usado em VoiceInterface)
-    ├── select.tsx               # Select dropdown (modelos LLM)
-    ├── sonner.tsx               # Toasts de notificação
-    ├── label.tsx                # Label para formulários
-    └── ...                      # Outros componentes Radix UI
+    ├── button.tsx
+    ├── dialog.tsx
+    ├── input.tsx
+    ├── scroll-area.tsx
+    ├── select.tsx
+    ├── tabs.tsx
+    ├── switch.tsx
+    ├── badge.tsx
+    ├── slider.tsx
+    ├── checkbox.tsx
+    ├── sonner.tsx
+    ├── label.tsx
+    └── ...
 ```
 
 ---
@@ -45,6 +51,10 @@ O componente central que o usuário vê ao acessar a aplicação. Renderiza uma 
 │  └─────────────────┘                 │
 │                                      │
 │  ┌────────────────────────────────┐   │
+│  │ [tool_icon] web_search  312ms ▶│  │  ← ToolCallRow (colapsável)
+│  └────────────────────────────────┘   │
+│                                      │
+│  ┌────────────────────────────────┐   │
 │  │ Review Transcription           │   │
 │  │ [TextArea editable]            │   │
 │  │ [Clear] [Send]                 │   │
@@ -53,20 +63,48 @@ O componente central que o usuário vê ao acessar a aplicação. Renderiza uma 
 │  [Processing...]                     │
 ├──────────────────────────────────────┤
 │  CONTROLS                            │
-│      [⏹ STOP / ● MIC]                │
-│         RECORDING...                 │
-│     ░░░░░ (animated bars)            │
+│  [🗑 Clear]  [⏹ STOP / ● MIC]         │
+│              RECORDING...            │
+│          ░░░░░ (animated bars)       │
 └──────────────────────────────────────┘
 ```
 
-### Propriedades e Estados Internos
+### Estados e Dados
 
-| Estado | Tipo | Uso |
-|--------|------|-----|
-| `isRecording` | boolean (do useSpeech) | Controla estado visual do botão mic |
-| `isProcessing` | boolean (do useSpeech) | Mostra "PROCESSING..." + spinner |
-| `messages` | array (do useSpeech) | Mensagens exibidas no chat |
-| `reviewText` | string \| null (local state) | Texto sendo revisado antes do envio |
+| Estado | Origem | Descrição |
+|--------|--------|-----------|
+| `isRecording` | `useSpeech` | Controla estado visual do botão mic |
+| `isProcessing` | `useSpeech` | Mostra "Processing..." + spinner |
+| `messages` | `useSpeech` | Mensagens exibidas no chat |
+| `toolCalls` | `useSpeech` | Tool call entries para ToolCallRow |
+| `clearHistory` | `useSpeech` | Apaga conversa e localStorage |
+| `reviewText` | estado local | Texto sendo revisado antes do envio |
+
+### Tool Call Rows
+
+Renderizados abaixo das mensagens de chat quando `showChatHistory = true`:
+
+```tsx
+{showChatHistory && toolCalls.length > 0 && (
+    <div className="space-y-2 mr-auto w-full max-w-[85%]">
+        {toolCalls.map((tc) => (
+            <ToolCallRow key={tc.id} call={tc} />
+        ))}
+    </div>
+)}
+```
+
+### Botão de Limpar Histórico
+
+Aparece quando há mensagens e o mic não está ativo:
+
+```tsx
+{messages.length > 0 && !isRecording && !isProcessing && (
+    <Button variant="ghost" size="sm" onClick={clearHistory}>
+        <Trash2 className="w-4 h-4 mr-1" /> Clear
+    </Button>
+)}
+```
 
 ### Exibição de Mensagens — Dois Modos
 
@@ -132,54 +170,83 @@ Quando o toggle "Review Transcription" está ativado:
 
 ---
 
+## `ToolCallRow` — Row de Ferramenta (`src/components/tool-call-row.tsx`)
+
+Componente colapsável que exibe o estado de uma ferramenta chamada pelo LLM.
+
+### Estados Visuais
+
+| Estado | Indicador | Clicável |
+|--------|-----------|---------|
+| **Em execução** | `Loader2` animado (spinner) | Não |
+| **Concluído** | `Wrench` + duração (ex: `312ms`) | Sim |
+| **Erro** | `AlertCircle` vermelho | Sim |
+
+### Label de Origem MCP
+
+```typescript
+const label = call.mcpServer ? `${call.mcpServer} / ${call.name}` : call.name;
+// Ex: "n8n / Calculator" ou "web_search"
+```
+
+### Conteúdo Expandido
+
+- **Arguments** — JSON formatado dos argumentos enviados à ferramenta
+- **Result** — Texto bruto retornado pela ferramenta (ou mensagem de erro)
+
+---
+
 ## `SettingsModal` — Modal de Configurações (`src/components/settings-modal.tsx`)
 
-### Estrutura do Modal
+Modal com **4 abas** (`Tabs` do Shadcn/UI):
 
 ```
-┌──────────────────────────┐
-│  API Configuration       │
-├──────────────────────────┤
-│                          │
-│  Server URL: [______]    │
-│  API Key:     [______]   │
-│                          │
-│  Model:      [___][🔄]   │
-│                  (fetch) │
-│                          │
-│  Review Transcription: ON | OFF  │
-│  Show Chat History:    ON | OFF  │
-│                          │
-│             [Save Changes] │
-└──────────────────────────┘
+┌──────────────────────────────────┐
+│  [API] [Tools] [MCP] [Behavior]  │
+├──────────────────────────────────┤
+│  [conteúdo da aba ativa]         │
+│                                  │
+│              [Save Changes]      │
+└──────────────────────────────────┘
 ```
 
-### Campos e Funcionalidades
+### Aba: API
 
-| Campo | Tipo Input | Default | Descrição |
-|-------|-----------|---------|-----------|
-| **Server URL** | `Input` text | LM Studio local | Base URL do LLM (OpenAI-compatible) |
-| **API Key** | `Input` password | `lm-studio` | Chave de autenticação |
-| **Model** | `Select` dropdown | Primeiro da lista | Modelo LLM ativo |
-| **Review STT** | Switch | `false` | Ativar revisão antes do envio |
-| **Show Chat History** | Switch | `true` | Ver histórico completo ou apenas último |
+| Campo | Tipo | Descrição |
+|-------|------|-----------|
+| **Server URL** | Input text | Base URL do LLM (OpenAI-compatible) |
+| **API Key** | Input password | Chave de autenticação |
+| **Model** | Select dropdown + botão 🔄 | Modelo LLM ativo |
+
+Fetch de modelos via `GET ${apiUrl}/models` (padrão OpenAI `/models`).
+
+### Aba: Tools
+
+- Checkboxes para habilitar/desabilitar ferramentas built-in: `time_date`, `calculator`, `web_search`
+- Lista as ferramentas MCP disponíveis com nomes descobertos via `/api/mcp/probe`
+
+### Aba: MCP
+
+- Lista de servidores MCP configurados com status de conectividade
+- **Status badge** por servidor:
+  - `Loader2` "Testing…" — probe em andamento
+  - `CheckCircle2` verde "Connected · N tools" — conectado
+  - `XCircle` vermelho "Error: ..." — falha de conexão
+- Chips com nomes das ferramentas descobertas
+- Botão 🔄 para re-testar manualmente
+- Formulário para adicionar novo servidor (name, transport, URL/command)
+
+### Aba: Behavior
+
+| Campo | Tipo | Default | Descrição |
+|-------|------|---------|-----------|
+| **Review Transcription** | Switch | `false` | Revisão antes do envio ao LLM |
+| **Show Chat History** | Switch | `true` | Histórico completo ou apenas último |
+| **Max Loop** | Slider (1–50) | `20` | Limite de iterações do loop agentico |
 
 ### Fetch de Modelos Dinâmico (`fetchModels()`)
 
 ```typescript
-const fetchModels = async () => {
-    const response = await fetch(`${apiUrl}/models`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-    });
-    
-    const data = await response.json();
-    const modelNames = data.data.map((m) => m.id);  // OpenAI-style
-    setModels(modelNames);
-};
-```
-
-Usa o padrão de API compatível com OpenAI para listar modelos disponíveis no servidor.
-
 ---
 
 ## `MadeWithDyad` (`src/components/made-with-dyad.tsx`)

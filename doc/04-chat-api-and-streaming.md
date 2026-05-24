@@ -1,96 +1,113 @@
-# API de Chat e Streaming (`src/app/api/chat/route.ts`)
+# API de Chat e Streaming — Módulos do Backend
 
 ## Visão Geral
 
-O arquivo `route.ts` é o **orquestrador principal** que conecta o frontend ao LLM externo (OpenAI/LM Studio) através do Voice Sidecar Python. Ele recebe áudio ou texto, transcreve via STT, envia para o LLM e retorna stream de texto e áudio sintetizado.
+O backend do chat foi refatorado em **quatro módulos independentes** dentro de `src/app/api/chat/`. Cada módulo tem uma responsabilidade única, tornando o código testável e extensível.
 
-## Endpoint `POST /api/chat`
+```
+src/app/api/chat/
+├── route.ts        # Orquestrador slim — recebe requisição, aciona pipeline
+├── config.ts       # resolveConfig() — lê cookies e env
+├── sidecar.ts      # transcribeAudio() e synthesizeText()
+├── pipeline.ts     # runAgenticPipeline() — loop agentic + streaming NDJSON
+└── tools/
+    ├── index.ts        # buildToolRegistry(), executeTool()
+    ├── time-date.ts    # Ferramenta de data/hora
+    ├── calculator.ts   # Calculadora segura (mathjs)
+    ├── web-search.ts   # Busca DuckDuckGo
+    └── mcp-manager.ts  # Conexão e execução de ferramentas MCP
+```
+
+Há também um endpoint auxiliar:
+```
+src/app/api/mcp/probe/route.ts  # POST /api/mcp/probe — testa conectividade de servidores MCP
+```
+
+---
+
+## `config.ts` — Resolução de Configuração
+
+Exporta `resolveConfig()` que lê **cookies** (definidos pelo frontend via `saveSettings()`) com fallback para variáveis de ambiente:
+
+```typescript
+export interface AppConfig {
+  apiUrl: string;        // URL completa da endpoint de completions
+  apiKey: string | undefined;
+  model: string;
+  sidecarUrl: string;    // URL do Python sidecar (default: http://localhost:8000)
+}
+
+export async function resolveConfig(): Promise<AppConfig>
+```
+
+| Cookie | Env Var | Default |
+|--------|---------|---------|
+| `api_url` | `OPENAI_API_URL` | `https://api.openai.com/v1/chat/completions` |
+| `api_key` | `OPENAI_API_KEY` | — |
+| `api_model` | `LLM_MODEL` | `gpt-3.5-turbo` |
+| — | `SIDECAR_URL` | `http://localhost:8000` |
+
+A URL base é completada automaticamente com `/chat/completions` se não incluir esse sufixo.
+
+---
+
+## `sidecar.ts` — Comunicação com o Sidecar Python
+
+Dois helpers que abstraem as chamadas HTTP ao sidecar:
+
+```typescript
+// Envia áudio WebM → retorna texto transcrito
+transcribeAudio(audioBlob: Blob, sidecarUrl: string): Promise<string>
+
+// Envia texto → retorna áudio WAV codificado em base64
+synthesizeText(text: string, sidecarUrl: string): Promise<string>
+```
+
+`synthesizeText` faz internamente: `fetch /tts` → `blob` → `arrayBuffer` → `Buffer.from(...).toString("base64")`.
+
+---
+
+## `route.ts` — Orquestrador Slim (`POST /api/chat`)
+
+Responsabilidade única: receber a requisição, chamar STT (se áudio), montar o array de mensagens e iniciar o pipeline.
 
 ### Suporte a Dois Content Types
 
-1. **`multipart/form-data`** — Áudio do microfone
-2. **`application/json`** — Texto digitado pelo usuário (via review STT ou input direto)
+| Content-Type | Comportamento |
+|---|---|
+| `multipart/form-data` | Extrai blob de áudio → `transcribeAudio()` → pipeline |
+| `application/json` | Lê `text`, `history`, `mcpServers`, `maxLoop`, `enabledTools` do body |
 
 ### Parâmetro de Query: `only_stt`
 
-- Se `?only_stt=true`, retorna apenas o texto transcrito sem processar via LLM
-- Usado quando o usuário quer revisar a transcrição antes de enviar ao assistente
+Se `?only_stt=true`, retorna apenas `{ userText }` após STT sem chamar o LLM (modo revisão de transcrição).
 
-## Fluxo Completo — Entrada por Áudio
-
-```
-1. Recebe audio (multipart/form-data)
-2. POST /stt → sidecar retorna { text: "O que você disse" }
-3. Se only_stt=true → retorna { userText }
-4. POST chat/completions → LLM externo com stream:true
-5. Para cada chunk do LLM que atinge break point:
-   - Sanitiza o texto (remove markdown)
-   - POST /tts → sidecar retorna audio blob
-   - Envia ao cliente: { text, audio: base64 }
-6. No final do stream: envia isFinal=true
-```
-
-## Fluxo Completo — Entrada por Texto
-
-```
-1. Recebe JSON { text: "texto digitado" }
-2. Salva como mensagem user no estado local
-3. POST chat/completions → LLM externo com stream:true
-4. Mesmo fluxo de TTS que áudio
-```
-
-## Sistema Prompt (`route.ts` linhas 80-87)
-
-O sistema prompt garante que o LLM responda em português e **nunca use Markdown**, pois o texto será sintetizado por voz:
-
-```python
-"Você é um assistente de IA conversacional prestativo e amigável. Responda sempre em Português (Brasil).\n\n" +
-"### REGRAS CRÍTICAS PARA VOZ:\n" +
-"1. NUNCA use Markdown (sem negrito, itálico, listas com símbolos ou hashtags).\n" +
-"2. Responda em texto simples e fluido, como se estivesse falando.\n" +
-"3. Para listas, use palavras de transição como 'primeiro', 'em seguida', 'por fim'.\n" +
-"4. Escreva números e símbolos por extenso quando for mais natural."
-```
-
-## Sanitização para TTS (`sanitizeForTTS()`)
-
-Função que remove marcadores Markdown do texto antes de sintetizar:
+### Corpo da Requisição JSON
 
 ```typescript
-function sanitizeForTTS(text: string): string {
-  return text
-    .replace(/(\*\*|\*|__|_|#|`|\[.*?\]\(.*?\))/g, "") // Remove markdown
-    .replace(/\s+/g, " ")                                 // Normaliza espaços
-    .trim();
+{
+  text: string;                   // Texto do usuário
+  history?: Message[];            // Histórico de mensagens (inclui system message)
+  mcpServers?: MCPServerConfig[]; // Servidores MCP habilitados
+  maxLoop?: number;               // Limite de iterações (default: 20)
+  enabledTools?: string[];        // Ferramentas ativas (default: todos os built-ins)
 }
 ```
 
-## Chunking Inteligente para TTS (`route.ts` linhas 125-131)
+### Sistema Prompt
 
-O sistema decide quando sintetizar cada chunk do LLM com base em critérios:
+O sistema prompt é fixo em `route.ts` e força respostas em português sem Markdown:
 
-| Critério | Condição |
-|----------|----------|
-| **Hard Break** | `.` `!` `?` `\n` (quebra forte, sempre) |
-| **Soft Break** | `,` `;` `:` ou `—` AND texto acumulado > 50 chars |
-| **Fallback Break** | Espaço (`\s`) AND texto acumulado > 100 chars |
-
-## Formato de Resposta NDJSON
-
-O stream retorna linhas no formato **NDJSON** (Newline-Delimited JSON):
-
-```json
-{"text": "Olá", "audio": "base64...", "isFinal": false}
-{"text": " como posso ajudar?", "audio": "base64...", "isFinal": true}
+```typescript
+const SYSTEM_MESSAGE: Message = {
+  role: "system",
+  content:
+    "Você é um assistente de IA conversacional... Responda sempre em Português (Brasil).\n\n" +
+    "### REGRAS CRÍTICAS PARA VOZ:\n" +
+    "1. NUNCA use Markdown...\n" +
+    "2. Responda em texto simples e fluido...",
+};
 ```
-
-### Estrutura de cada linha:
-
-| Campo | Tipo | Descrição |
-|-------|------|-----------|
-| `text` | string | Texto sintetizado (parcial ou final) |
-| `audio` | string | Audio codificado em base64 (opcional, pode ser vazio se TTS falhar) |
-| `isFinal` | boolean | Indica o fim do stream (`true` no último chunk) |
 
 ### Headers da Resposta
 
@@ -100,29 +117,133 @@ Cache-Control: no-cache
 Connection: keep-alive
 ```
 
-## Variáveis de Configuração (via Cookies ou Env)
+---
 
-| Cookie / Env | Default | Uso |
-|-------------|---------|-----|
-| `api_url` (`OPENAI_API_URL`) | `https://api.openai.com/v1/chat/completions` | URL base do LLM |
-| `api_key` (`OPENAI_API_KEY`) | *obrigatório* | Chave de autenticação do LLM |
-| `api_model` (`LLM_MODEL`) | `gpt-3.5-turbo` | Modelo a usar |
+## `pipeline.ts` — Loop Agentico (`runAgenticPipeline`)
 
-A URL base é completada automaticamente com `/chat/completions`.
+O pipeline executa um **loop multi-iteração** dentro de uma única requisição HTTP:
+
+```
+Iteração 1: LLM → finish_reason="tool_calls"
+  → executa ferramentas
+  → emite eventos tool_call + tool_result no stream
+  → adiciona resultados ao histórico
+Iteração 2: LLM → finish_reason="stop"
+  → faz TTS chunk a chunk
+  → emite eventos text no stream
+  → emite evento final
+```
+
+### Controle do Loop
+
+- Máximo de `maxLoop` iterações (enviado pelo cliente, default 20)
+- TTS **apenas** na última iteração (`finish_reason = "stop"`)
+- Iterações com `tool_calls` são silenciosas — nenhum áudio gerado
+
+### Sanitização para TTS (`sanitizeForTTS`)
+
+```typescript
+function sanitizeForTTS(text: string): string {
+  return text
+    .replace(/(\*\*|\*|__|_|#|`|\[.*?\]\(.*?\))/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+```
+
+### Chunking Inteligente para TTS
+
+| Critério | Condição |
+|----------|----------|
+| **Hard Break** | `.` `!` `?` `\n` — emite imediatamente |
+| **Soft Break** | `,` `;` `:` `—` AND chunk > 50 chars |
+| **Fallback Break** | Espaço AND chunk > 100 chars |
+
+---
+
+## Formato de Resposta NDJSON — Eventos Tipados
+
+O stream emite linhas NDJSON com um campo `type` discriminante:
+
+### `type: "text"`
+```json
+{ "type": "text", "text": "Olá, como posso ajudar?", "audio": "<base64 WAV>" }
+```
+
+### `type: "tool_call"`
+```json
+{ "type": "tool_call", "id": "call_abc", "name": "web_search", "args": { "query": "..." }, "mcpServer": "n8n" }
+```
+> `mcpServer` presente apenas para ferramentas vindas de um servidor MCP.
+
+### `type: "tool_result"`
+```json
+{ "type": "tool_result", "id": "call_abc", "name": "web_search", "result": "...", "durationMs": 312, "isError": false }
+```
+
+### `type: "final"`
+```json
+{ "type": "final" }
+```
+Indica que o pipeline concluiu com sucesso.
+
+### `type: "error"`
+```json
+{ "type": "error", "message": "..." }
+```
+
+---
+
+## `tools/` — Registro de Ferramentas
+
+### `index.ts` — API pública
+
+```typescript
+// Monta lista de schemas para enviar ao LLM
+buildToolRegistry(enabledTools, mcpServers): Promise<{ tools: ToolDefinition[] }>
+
+// Roteia execução para a ferramenta correta (built-in ou MCP)
+executeTool(name, args, mcpServers): Promise<{ result: string; mcpServer?: string }>
+```
+
+### Ferramentas Built-in
+
+| Nome | Arquivo | Descrição |
+|------|---------|-----------|
+| `time_date` | `time-date.ts` | Data/hora atual em ISO 8601 + timezone |
+| `calculator` | `calculator.ts` | Avalia expressões matemáticas via `mathjs` (sem `eval`) |
+| `web_search` | `web-search.ts` | Busca no DuckDuckGo via `duck-duck-scrape`, retorna top 5 resultados |
+
+### `mcp-manager.ts` — Ferramentas MCP
+
+- Conecta a servidores MCP sob demanda e mantém cache de conexões no processo Node.js
+- Suporta transportes: `stdio` (StdioClientTransport), `sse` (SSEClientTransport), `streamable-http` (StreamableHTTPClientTransport)
+- `getMCPToolSchemas(servers)` — lista ferramentas de todos os servidores conectados
+- `executeMCPTool(name, args, servers)` — executa ferramenta no servidor MCP correto
+
+---
+
+## Endpoint Auxiliar: `POST /api/mcp/probe`
+
+Testa a conectividade de um servidor MCP e lista suas ferramentas, usado pela UI de configurações:
+
+```typescript
+// Requisição
+{ id, name, transport, url?, command?, args?, enabled }
+
+// Resposta
+{ ok: boolean, tools: Array<{ name: string, description?: string }>, error?: string }
+```
+
+Servidores `stdio` retornam `{ ok: false, error: "stdio servers are tested at conversation time" }`.
+
+---
 
 ## Tratamento de Erros
 
-- **STT falha**: Retorna `{ error: "STT failed" }` (status 400)
-- **LLM falha ou retorna body vazio**: Lança erro no stream
-- **TTS falha durante o streaming**: Log do erro, continua sem silenciar a resposta
-- **Erros não categorizados**: Retorna `{ error: "Internal Server Error" }` (status 500)
-
-## Consumo no Frontend (`use-speech.ts`)
-
-O cliente faz `fetch("/api/chat", ...)` e usa `ReadableStream.getReader()` para parsear o stream linha a linha:
-
-1. Bufferiza chunks do stream
-2. Separa por quebras de linha (`\r?\n`)
-3. Parseia cada linha como JSON
-4. Para `data.text` → atualiza a mensagem no estado
-5. Para `data.audio` → coloca na fila de playback via `playAudio()`
+| Cenário | Comportamento |
+|---------|--------------|
+| STT falha | `NextResponse.json({ error: "STT failed" }, { status: 400 })` |
+| Nenhum texto detectado | Retorna `{ text: "", response: "I couldn't hear you clearly.", audio: null }` |
+| TTS falha durante streaming | Continua sem áudio (enfileira evento text com `audio: ""`) |
+| Erro geral | `NextResponse.json({ error: "Internal Server Error" }, { status: 500 })` |

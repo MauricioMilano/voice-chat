@@ -101,16 +101,19 @@ async def speech_to_text(audio: UploadFile = File(...)):
 
 **Validação:** Rejeita arquivos com menos de 100 bytes (provavelmente não é áudio).
 
-### 2. Chamado pelo Frontend — `src/app/api/chat/route.ts`
+### 2. Chamado pelo Backend — `src/app/api/chat/sidecar.ts`
 
 ```typescript
-const sttResponse = await fetch(`${SIDECAR_URL}/stt`, {
-    method: "POST",
-    body: formData,  // audio.webm
-});
-const sttResult = await sttResponse.json();
-userText = sttResult.text;
+export async function transcribeAudio(audioBlob: Blob, sidecarUrl: string): Promise<string> {
+    const formData = new FormData();
+    formData.append("audio", audioBlob, "audio.webm");
+    const response = await fetch(`${sidecarUrl}/stt`, { method: "POST", body: formData });
+    const result = await response.json();
+    return result.text as string;
+}
 ```
+
+Esta função é chamada em `route.ts` quando chega uma requisição `multipart/form-data`.
 
 ### 3. Chamado pelo Hook — `src/hooks/use-speech.ts` (transcrição de revisão)
 

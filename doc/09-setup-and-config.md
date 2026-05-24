@@ -16,6 +16,8 @@ O projeto requer configuração em três camadas: o ambiente Python (sidecar), o
 | **UI** | Shadcn/UI, tailwindcss-animate, class-variance-authority |
 | **Forms** | react-hook-form + zod |
 | **Icons** | lucide-react |
+| **Ferramentas built-in** | `mathjs` (calculadora segura), `duck-duck-scrape` (web search) |
+| **MCP** | `@modelcontextprotocol/sdk` (SSE, Streamable HTTP, stdio) |
 | **Utilitários** | date-fns, sonner (toasts), cmdk |
 
 ### Scripts Disponíveis
@@ -90,14 +92,27 @@ O `Transcriber` é inicializado automaticamente no startup do servidor — se CU
 
 ## 3. Integração Frontend ↔ Sidecar
 
-No `src/app/api/chat/route.ts`, as chamadas ao sidecar são feitas via:
+As chamadas ao sidecar são encapsuladas em `src/app/api/chat/sidecar.ts`:
 
-- **STT:** `fetch('http://localhost:8000/stt', { method: 'POST', body: formData })`
-- **TTS:** `fetch('http://localhost:8000/tts', { method: 'POST' ... })`
+```typescript
+transcribeAudio(audioBlob, sidecarUrl)   // → POST /stt
+synthesizeText(text, sidecarUrl)         // → POST /tts → base64 WAV
+```
 
-A URL do sidecar é configurável via variável de ambiente ou hardcoded no código.
+A URL do sidecar é resolvida em `src/app/api/chat/config.ts` via `process.env.SIDECAR_URL` (default: `http://localhost:8000`).
 
 ---
+
+## 4. Variáveis de Ambiente
+
+| Variável | Default | Descrição |
+|----------|---------|-----------|
+| `OPENAI_API_URL` | `https://api.openai.com/v1/chat/completions` | URL da endpoint LLM |
+| `OPENAI_API_KEY` | — | Chave de autenticação do LLM |
+| `LLM_MODEL` | `gpt-3.5-turbo` | Modelo a usar |
+| `SIDECAR_URL` | `http://localhost:8000` | URL do Python sidecar |
+
+> As configurações também podem ser definidas via UI nas Settings (persistidas como cookies e `localStorage`).
 
 ## 4. Configuração do LLM Externo
 
