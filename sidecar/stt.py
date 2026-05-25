@@ -1,13 +1,55 @@
 import io
 import logging
 import os
-from faster_whisper import WhisperModel
+import sys
 
 logging.basicConfig(level=logging.INFO)
+_log = logging.getLogger(__name__)
+
+
+def _add_nvidia_dll_dirs():
+    """On Windows, register nvidia CUDA DLL directories so they can be found.
+
+    Uses both os.add_dll_directory() (Python loader) and os.environ["PATH"]
+    (ctranslate2's own LoadLibrary calls) so DLLs are found during lazy
+    CUDA initialisation that happens on the first inference call.
+    Searches sys.path so it works inside virtual environments too.
+    """
+    if sys.platform != "win32":
+        return
+    dll_dirs = []
+    seen = set()
+    for path_dir in sys.path:
+        if not path_dir or path_dir in seen:
+            continue
+        seen.add(path_dir)
+        nvidia_dir = os.path.join(path_dir, "nvidia")
+        if not os.path.isdir(nvidia_dir):
+            continue
+        _log.info(f"Found nvidia package dir: {nvidia_dir}")
+        for lib_name in os.listdir(nvidia_dir):
+            bin_dir = os.path.join(nvidia_dir, lib_name, "bin")
+            if os.path.isdir(bin_dir) and bin_dir not in seen:
+                seen.add(bin_dir)
+                dll_dirs.append(bin_dir)
+    if dll_dirs:
+        for bin_dir in dll_dirs:
+            os.add_dll_directory(bin_dir)
+            _log.info(f"Registered DLL directory: {bin_dir}")
+        os.environ["PATH"] = os.pathsep.join(dll_dirs) + os.pathsep + os.environ.get("PATH", "")
+        _log.info(f"Prepended {len(dll_dirs)} nvidia bin dir(s) to PATH")
+    else:
+        _log.warning("No nvidia bin directories found — cublas64_12.dll may not be loadable")
+
+
+_add_nvidia_dll_dirs()
+
+from faster_whisper import WhisperModel
+
 logger = logging.getLogger(__name__)
 
 class Transcriber:
-    def __init__(self, model_size="large-v3", device="cuda", compute_type="float16"):
+    def __init__(self, model_size="large-v3-turbo", device="cuda", compute_type="float16"):
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
