@@ -1,4 +1,4 @@
-﻿#!/bin/bash
+#!/bin/bash
 
 # Inicia o Sidecar Python (Porta 8000)
 echo "Iniciando Sidecar Python..."
