@@ -240,6 +240,10 @@ export async function runAgenticPipeline(
                   resolvedMcpServers
                 );
                 toolResult = r;
+                // Treat results containing "error":" as errors for UI telemetry
+                if (r.includes('"error":"') || r.startsWith("Error:")) {
+                  isError = true;
+                }
               } catch (err) {
                 toolResult = `Error: ${(err as Error).message}`;
                 isError = true;
