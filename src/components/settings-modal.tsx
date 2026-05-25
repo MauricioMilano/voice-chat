@@ -30,6 +30,7 @@ export function SettingsModal() {
     model, setModel,
     reviewSTT, setReviewSTT,
     showChatHistory, setShowChatHistory,
+    showStats, setShowStats,
     maxLoop, setMaxLoop,
     enabledTools, setEnabledTools,
     mcpServers, setMcpServers,
@@ -378,6 +379,14 @@ export function SettingsModal() {
               <p className="text-caption text-body">
                 Maximum number of LLM → tool call loops before the pipeline stops (default: 20).
               </p>
+            </div>
+
+            <div className="flex items-center justify-between py-2 border-t border-hairline pt-6">
+              <div className="flex flex-col space-y-1">
+                <Label htmlFor="show-stats" className="text-body-md font-medium">Show Performance Stats</Label>
+                <p className="text-caption text-body">Display latency metrics for the last turn</p>
+              </div>
+              <Switch id="show-stats" checked={showStats} onCheckedChange={setShowStats} />
             </div>
           </TabsContent>
         </Tabs>

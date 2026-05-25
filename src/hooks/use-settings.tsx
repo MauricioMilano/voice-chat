@@ -11,6 +11,7 @@ interface SettingsContextType {
   model: string;
   reviewSTT: boolean;
   showChatHistory: boolean;
+  showStats: boolean;
   maxLoop: number;
   enabledTools: string[];
   mcpServers: MCPServerConfig[];
@@ -19,6 +20,7 @@ interface SettingsContextType {
   setModel: (model: string) => void;
   setReviewSTT: (review: boolean) => void;
   setShowChatHistory: (show: boolean) => void;
+  setShowStats: (show: boolean) => void;
   setMaxLoop: (n: number) => void;
   setEnabledTools: (tools: string[]) => void;
   setMcpServers: (servers: MCPServerConfig[]) => void;
@@ -33,6 +35,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [model, setModel] = useState("");
   const [reviewSTT, setReviewSTT] = useState(false);
   const [showChatHistory, setShowChatHistory] = useState(true);
+  const [showStats, setShowStats] = useState(false);
   const [maxLoop, setMaxLoop] = useState(20);
   const [enabledTools, setEnabledTools] = useState<string[]>(ALL_BUILTIN_TOOLS);
   const [mcpServers, setMcpServers] = useState<MCPServerConfig[]>([]);
@@ -46,6 +49,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setModel(parsed.model || "");
       setReviewSTT(parsed.reviewSTT || false);
       setShowChatHistory(parsed.showChatHistory !== undefined ? parsed.showChatHistory : true);
+      setShowStats(parsed.showStats || false);
       setMaxLoop(typeof parsed.maxLoop === "number" ? parsed.maxLoop : 20);
       setEnabledTools(Array.isArray(parsed.enabledTools) ? parsed.enabledTools : ALL_BUILTIN_TOOLS);
     }
@@ -60,7 +64,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const saveSettings = () => {
     localStorage.setItem(
       "voice-ai-settings",
-      JSON.stringify({ apiUrl, apiKey, model, reviewSTT, showChatHistory, maxLoop, enabledTools })
+      JSON.stringify({ apiUrl, apiKey, model, reviewSTT, showChatHistory, showStats, maxLoop, enabledTools })
     );
     localStorage.setItem("mcp_servers", JSON.stringify(mcpServers));
     document.cookie = `api_url=${apiUrl}; path=/`;
@@ -68,13 +72,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     document.cookie = `api_model=${model}; path=/`;
     document.cookie = `review_stt=${reviewSTT}; path=/`;
     document.cookie = `show_chat_history=${showChatHistory}; path=/`;
+    document.cookie = `show_performance_stats=${showStats}; path=/`;
   };
 
   return (
     <SettingsContext.Provider
       value={{
-        apiUrl, apiKey, model, reviewSTT, showChatHistory, maxLoop, enabledTools, mcpServers,
-        setApiUrl, setApiKey, setModel, setReviewSTT, setShowChatHistory,
+        apiUrl, apiKey, model, reviewSTT, showChatHistory, showStats, maxLoop, enabledTools, mcpServers,
+        setApiUrl, setApiKey, setModel, setReviewSTT, setShowChatHistory, setShowStats,
         setMaxLoop, setEnabledTools, setMcpServers,
         saveSettings,
       }}

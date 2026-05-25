@@ -52,14 +52,26 @@ export interface ToolCallEntry {
   isError?: boolean;
 }
 
+export interface TurnStats {
+  sttDurationMs?: number;
+  ttfwMs?: number;
+  aiTotalMs?: number;
+  voiceDurationMs?: number;
+}
+
 export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [timeline, setTimeline] = useState<TimelineItem[]>([]);
   const [history, setHistory] = useState<Message[]>([]);
+  const [stats, setStats] = useState<TurnStats | null>(null);
 
   // Ref so consumeStream can read the latest timeline synchronously for saving
   const timelineRef = useRef<TimelineItem[]>([]);
+  const turnStartTimeRef = useRef<number>(0);
+  const aiStartTimeRef = useRef<number>(0);
+  const cumulativeVoiceDurationRef = useRef<number>(0);
+  const hasReceivedFirstWordRef = useRef<boolean>(false);
 
   const updateTimeline = useCallback((updater: (prev: TimelineItem[]) => TimelineItem[]) => {
     setTimeline((prev) => {
@@ -115,6 +127,11 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
       const bytes = new Uint8Array(binaryString.length);
       for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
       const audioBuffer = await audioContextRef.current.decodeAudioData(bytes.buffer);
+      
+      // Accumulate voice duration
+      cumulativeVoiceDurationRef.current += audioBuffer.duration;
+      setStats((prev) => ({ ...prev, voiceDurationMs: (cumulativeVoiceDurationRef.current * 1000) }));
+
       const source = audioContextRef.current.createBufferSource();
       source.buffer = audioBuffer;
       source.connect(audioContextRef.current.destination);
@@ -206,7 +223,14 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
               }
               return [...prev, { kind: "assistant", content: assistantContent }];
             });
-            if (event.audio) await playAudio(event.audio);
+            if (event.audio) {
+              if (!hasReceivedFirstWordRef.current) {
+                hasReceivedFirstWordRef.current = true;
+                const now = performance.now();
+                setStats((prev) => ({ ...prev, ttfwMs: now - turnStartTimeRef.current }));
+              }
+              await playAudio(event.audio);
+            }
           } else if (event.type === "tool_call") {
             const entry: ToolCallEntry = {
               id: event.id, name: event.name, args: event.args,
@@ -256,6 +280,9 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
             setHistory(updated);
             saveHistory(updated);
             saveTimeline(timelineRef.current);
+
+            const aiEnd = performance.now();
+            setStats((prev) => ({ ...prev, aiTotalMs: aiEnd - aiStartTimeRef.current }));
           }
         } catch {}
       }
@@ -280,6 +307,11 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
 
   const sendAudioToBackend = async (audioBlob: Blob) => {
     setIsProcessing(true);
+    setStats(null);
+    turnStartTimeRef.current = performance.now();
+    hasReceivedFirstWordRef.current = false;
+    cumulativeVoiceDurationRef.current = 0;
+
     let userText = "";
     try {
       const sttForm = new FormData();
@@ -287,6 +319,9 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
       const sttRes = await fetch("/api/chat?only_stt=true", { method: "POST", body: sttForm });
       const sttData = await sttRes.json();
       userText = sttData.userText || "";
+      
+      const sttEnd = performance.now();
+      setStats((prev) => ({ ...prev, sttDurationMs: sttEnd - turnStartTimeRef.current }));
     } catch {
       setIsProcessing(false);
       return;
@@ -296,6 +331,7 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
     const settings = getRequestSettings();
     const currentHistory = history;
 
+    aiStartTimeRef.current = performance.now();
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -367,6 +403,7 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
     transcribeAudio,
     sendTextToBackend,
     sendAudioToBackend,
+    stats,
   };
 }
 

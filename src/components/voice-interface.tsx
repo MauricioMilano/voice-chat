@@ -12,9 +12,42 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToolCallRow } from "./tool-call-row";
 import ReactMarkdown from "react-markdown";
 import type { TimelineItem } from "@/lib/message-types";
+import { type TurnStats } from "@/hooks/use-speech";
+
+function PerformanceStats({ stats }: { stats: TurnStats }) {
+  const fmt = (ms?: number) => (ms !== undefined ? `${Math.round(ms)}ms` : "—");
+  const fmtSec = (ms?: number) => (ms !== undefined ? `${(ms / 1000).toFixed(1)}s` : "—");
+
+  return (
+    <div className="mt-4 p-3 bg-surface-soft border border-hairline rounded-lg animate-in fade-in slide-in-from-bottom-1">
+      <div className="flex items-center gap-2 mb-2">
+        <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+        <span className="text-caption font-semibold uppercase tracking-wider text-muted">Last Turn Metrics</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="flex flex-col">
+          <span className="text-[10px] text-muted uppercase font-medium">TTFW</span>
+          <span className="text-body-md font-mono text-ink">{fmt(stats.ttfwMs)}</span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-[10px] text-muted uppercase font-medium">STT</span>
+          <span className="text-body-md font-mono text-ink">{fmt(stats.sttDurationMs)}</span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-[10px] text-muted uppercase font-medium">AI Total</span>
+          <span className="text-body-md font-mono text-ink">{fmtSec(stats.aiTotalMs)}</span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-[10px] text-muted uppercase font-medium">Voice</span>
+          <span className="text-body-md font-mono text-ink">{fmtSec(stats.voiceDurationMs)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function VoiceInterface() {
-  const { reviewSTT, showChatHistory } = useSettings();
+  const { reviewSTT, showChatHistory, showStats } = useSettings();
   const [reviewText, setReviewText] = useState<string | null>(null);
 
   const {
@@ -28,6 +61,7 @@ export function VoiceInterface() {
     transcribeAudio,
     sendAudioToBackend,
     sendTextToBackend,
+    stats,
   } = useSpeech({
     onStop: async (blob) => {
       if (reviewSTT) {
@@ -191,7 +225,7 @@ export function VoiceInterface() {
               </div>
             </div>
           )}
-
+          {showStats && stats && <PerformanceStats stats={stats} />}
           {isProcessing && !reviewText && (
             <div
               className={cn(
