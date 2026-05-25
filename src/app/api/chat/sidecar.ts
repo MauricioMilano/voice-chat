@@ -20,12 +20,13 @@ export async function transcribeAudio(
 
 export async function synthesizeText(
   text: string,
-  sidecarUrl: string
+  sidecarUrl: string,
+  voice?: string
 ): Promise<string> {
   const response = await fetch(`${sidecarUrl}/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, voice }),
   });
 
   if (!response.ok) {

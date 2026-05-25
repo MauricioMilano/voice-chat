@@ -3,10 +3,20 @@ import os
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
 from stt import Transcriber
 from tts import Synthesizer
 
 app = FastAPI()
+
+# Add CORS support
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Initialize models
 stt_engine = Transcriber()
@@ -24,13 +34,25 @@ async def speech_to_text(audio: UploadFile = File(...)):
         print(f"STT: No speech detected in audio ({len(audio_bytes)} bytes)")
     return {"text": text}
 
+@app.get("/voices")
+async def list_voices():
+    voices = []
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    voices_dir = os.path.join(current_dir, "voices")
+    if os.path.exists(voices_dir):
+        for file in os.listdir(voices_dir):
+            if file.endswith(".onnx"):
+                voices.append(file[:-5])
+    return {"voices": sorted(voices)}
+
 @app.post("/tts")
 async def text_to_speech(data: dict):
     text = data.get("text", "")
+    voice = data.get("voice") # Optional voice override
     if not text:
         return {"error": "No text provided"}, 400
     
-    audio_stream = tts_engine.synthesize(text)
+    audio_stream = tts_engine.synthesize(text, model_name=voice)
     return StreamingResponse(audio_stream, media_type="audio/wav")
 
 if __name__ == "__main__":

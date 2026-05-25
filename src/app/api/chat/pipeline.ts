@@ -22,7 +22,8 @@ async function consumeLLMStream(
   llmResponse: Response,
   controller: ReadableStreamDefaultController,
   produceTTS: boolean,
-  sidecarUrl: string
+  sidecarUrl: string,
+  voiceProfile?: string
 ): Promise<LLMIterationResult> {
   const reader = llmResponse.body!.getReader();
   const decoder = new TextDecoder();
@@ -39,7 +40,7 @@ async function consumeLLMStream(
     const text = sanitizeForTTS(currentChunk);
     if (!text) return;
     try {
-      const audio = await synthesizeText(text, sidecarUrl);
+      const audio = await synthesizeText(text, sidecarUrl, voiceProfile);
       controller.enqueue(JSON.stringify({ type: "text", text, audio }) + "\n");
     } catch {
       // TTS optional — still enqueue text without audio
@@ -139,7 +140,8 @@ export async function runAgenticPipeline(
   allowedTools: string[] | "*",
   mcpServers: MCPServerConfig[],
   maxLoop: number,
-  memory: Record<string, any> = {}
+  memory: Record<string, any> = {},
+  voiceProfile?: string
 ): Promise<ReadableStream> {
   const { tools, mcpServers: resolvedMcpServers } = await buildToolRegistry(
     allowedTools,
@@ -197,7 +199,8 @@ export async function runAgenticPipeline(
             llmResponse,
             controller,
             true, // produceTTS — will only matter on "stop" result
-            config.sidecarUrl
+            config.sidecarUrl,
+            voiceProfile
           );
 
           if (result.type === "stop") {

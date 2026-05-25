@@ -43,6 +43,8 @@ export function SettingsModal() {
   const { agents, activeAgent, activeAgentId, updateAgent, addAgent, deleteAgent, selectAgent, memory } = useAgents();
   const [models, setModels] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState<string[]>([]);
+  const [isLoadingVoices, setIsLoadingVoices] = useState(false);
   const [open, setOpen] = useState(false);
 
   // MCP server probe status
@@ -98,6 +100,29 @@ export function SettingsModal() {
       setIsLoadingModels(false);
     }
   };
+
+  const fetchVoices = async () => {
+    setIsLoadingVoices(true);
+    try {
+      // Assuming sidecar is at :8000 as per docs/03-voice-sidecar.md
+      const response = await fetch("http://localhost:8000/voices");
+      if (!response.ok) throw new Error("Failed to fetch voices");
+      const data = await response.json();
+      setAvailableVoices(data.voices || []);
+    } catch (error) {
+      console.error("Sidecar voices fetch failed:", error);
+      // Fallback to default if fetch fails
+      setAvailableVoices(["pt_BR-faber-medium"]);
+    } finally {
+      setIsLoadingVoices(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open) {
+      fetchVoices();
+    }
+  }, [open]);
 
   const handleSave = () => {
     saveSettings();
@@ -297,6 +322,30 @@ export function SettingsModal() {
                           <SelectItem value="custom">Restricted List</SelectItem>
                         </SelectContent>
                       </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label className="text-body-md font-medium">Voice Model</Label>
+                    <div className="flex gap-2">
+                    <Select 
+                      value={activeAgent.voiceProfile} 
+                      onValueChange={(val) => updateAgent({ ...activeAgent, voiceProfile: val })}
+                    >
+                      <SelectTrigger className="flex-1 border-hairline capitalize">
+                        <SelectValue placeholder="Select a voice" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableVoices.map((v) => (
+                          <SelectItem key={v} value={v} className="capitalize">
+                            {v.replace(/-/g, " ")}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button variant="outline" size="icon" onClick={fetchVoices} disabled={isLoadingVoices} className="border-hairline">
+                      {isLoadingVoices ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                    </Button>
                     </div>
                   </div>
 

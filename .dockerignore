@@ -1,0 +1,17 @@
+node_modules
+.next
+sidecar/venv
+sidecar/__pycache__
+.git
+.gitignore
+README.md
+Dockerfile
+.dockerignore
+.vscode
+.dyad
+.cline
+.clinerules
+AGENTS.md
+AI_RULES.md
+doc
+openspec

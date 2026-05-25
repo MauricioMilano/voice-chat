@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "voices:setup": "python sidecar/download_voices.py"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",

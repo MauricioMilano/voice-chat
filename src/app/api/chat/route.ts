@@ -81,7 +81,8 @@ export async function POST(req: NextRequest) {
       agent?.allowedTools || allowedTools, 
       mcpServers, 
       maxLoop,
-      memory
+      memory,
+      agent?.voiceProfile
     );
 
     return new Response(stream, {
