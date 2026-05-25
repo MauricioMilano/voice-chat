@@ -30,6 +30,7 @@ export function SettingsModal() {
     model, setModel,
     reviewSTT, setReviewSTT,
     showChatHistory, setShowChatHistory,
+    displayMode, setDisplayMode,
     showStats, setShowStats,
     maxLoop, setMaxLoop,
     enabledTools, setEnabledTools,
@@ -195,13 +196,6 @@ export function SettingsModal() {
               </div>
               <Switch id="review-stt" checked={reviewSTT} onCheckedChange={setReviewSTT} />
             </div>
-            <div className="flex items-center justify-between py-2 border-t border-hairline pt-2">
-              <div className="flex flex-col space-y-1">
-                <Label htmlFor="show-chat" className="text-body-md font-medium">Show Chat History</Label>
-                <p className="text-caption text-body">Display conversation as chat bubbles</p>
-              </div>
-              <Switch id="show-chat" checked={showChatHistory} onCheckedChange={setShowChatHistory} />
-            </div>
           </TabsContent>
 
           {/* Tools Tab */}
@@ -365,6 +359,30 @@ export function SettingsModal() {
           {/* Behavior Tab */}
           <TabsContent value="behavior" className="space-y-6 pt-4">
             <div className="space-y-3">
+              <Label className="text-body-md font-medium">Layout Style</Label>
+              <Select value={displayMode} onValueChange={(v) => setDisplayMode(v as "masonry" | "bubbles")}>
+                <SelectTrigger className="border-hairline">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="masonry">Discovery Canvas (Masonry)</SelectItem>
+                  <SelectItem value="bubbles">Chat Bubbles (Conversational)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-caption text-body">
+                Choose between the Pinterest-style Discovery Canvas or a classic chat bubble view.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between py-2 border-t border-hairline pt-4">
+              <div className="flex flex-col space-y-1">
+                <Label htmlFor="show-chat" className="text-body-md font-medium">Show Chat History</Label>
+                <p className="text-caption text-body">Keep previous turns visible on the screen</p>
+              </div>
+              <Switch id="show-chat" checked={showChatHistory} onCheckedChange={setShowChatHistory} />
+            </div>
+
+            <div className="space-y-3 pt-4 border-t border-hairline">
               <div className="flex justify-between items-center">
                 <Label className="text-body-md font-medium">Max Tool Iterations</Label>
                 <span className="text-body-md text-ink font-medium">{maxLoop}</span>
@@ -377,7 +395,7 @@ export function SettingsModal() {
                 onValueChange={([v]) => setMaxLoop(v)}
               />
               <p className="text-caption text-body">
-                Maximum number of LLM → tool call loops before the pipeline stops (default: 20).
+                Maximum number of LLM → tool call loops before the pipeline stops.
               </p>
             </div>
 

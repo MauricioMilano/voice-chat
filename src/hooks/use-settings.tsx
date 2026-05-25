@@ -11,6 +11,7 @@ interface SettingsContextType {
   model: string;
   reviewSTT: boolean;
   showChatHistory: boolean;
+  displayMode: "masonry" | "bubbles";
   showStats: boolean;
   maxLoop: number;
   enabledTools: string[];
@@ -20,6 +21,7 @@ interface SettingsContextType {
   setModel: (model: string) => void;
   setReviewSTT: (review: boolean) => void;
   setShowChatHistory: (show: boolean) => void;
+  setDisplayMode: (mode: "masonry" | "bubbles") => void;
   setShowStats: (show: boolean) => void;
   setMaxLoop: (n: number) => void;
   setEnabledTools: (tools: string[]) => void;
@@ -35,6 +37,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [model, setModel] = useState("");
   const [reviewSTT, setReviewSTT] = useState(false);
   const [showChatHistory, setShowChatHistory] = useState(true);
+  const [displayMode, setDisplayMode] = useState<"masonry" | "bubbles">("masonry");
   const [showStats, setShowStats] = useState(false);
   const [maxLoop, setMaxLoop] = useState(20);
   const [enabledTools, setEnabledTools] = useState<string[]>(ALL_BUILTIN_TOOLS);
@@ -49,6 +52,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setModel(parsed.model || "");
       setReviewSTT(parsed.reviewSTT || false);
       setShowChatHistory(parsed.showChatHistory !== undefined ? parsed.showChatHistory : true);
+      setDisplayMode(parsed.displayMode || "masonry");
       setShowStats(parsed.showStats || false);
       setMaxLoop(typeof parsed.maxLoop === "number" ? parsed.maxLoop : 20);
       setEnabledTools(Array.isArray(parsed.enabledTools) ? parsed.enabledTools : ALL_BUILTIN_TOOLS);
@@ -64,7 +68,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const saveSettings = () => {
     localStorage.setItem(
       "voice-ai-settings",
-      JSON.stringify({ apiUrl, apiKey, model, reviewSTT, showChatHistory, showStats, maxLoop, enabledTools })
+      JSON.stringify({ apiUrl, apiKey, model, reviewSTT, showChatHistory, displayMode, showStats, maxLoop, enabledTools })
     );
     localStorage.setItem("mcp_servers", JSON.stringify(mcpServers));
     document.cookie = `api_url=${apiUrl}; path=/`;
@@ -72,14 +76,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     document.cookie = `api_model=${model}; path=/`;
     document.cookie = `review_stt=${reviewSTT}; path=/`;
     document.cookie = `show_chat_history=${showChatHistory}; path=/`;
+    document.cookie = `display_mode=${displayMode}; path=/`;
     document.cookie = `show_performance_stats=${showStats}; path=/`;
   };
 
   return (
     <SettingsContext.Provider
       value={{
-        apiUrl, apiKey, model, reviewSTT, showChatHistory, showStats, maxLoop, enabledTools, mcpServers,
-        setApiUrl, setApiKey, setModel, setReviewSTT, setShowChatHistory, setShowStats,
+        apiUrl, apiKey, model, reviewSTT, showChatHistory, displayMode, showStats, maxLoop, enabledTools, mcpServers,
+        setApiUrl, setApiKey, setModel, setReviewSTT, setShowChatHistory, setDisplayMode, setShowStats,
         setMaxLoop, setEnabledTools, setMcpServers,
         saveSettings,
       }}

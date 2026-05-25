@@ -47,7 +47,7 @@ function PerformanceStats({ stats }: { stats: TurnStats }) {
 }
 
 export function VoiceInterface() {
-  const { reviewSTT, showChatHistory, showStats } = useSettings();
+  const { reviewSTT, showChatHistory, displayMode, showStats } = useSettings();
   const [reviewText, setReviewText] = useState<string | null>(null);
 
   const {
@@ -105,200 +105,192 @@ export function VoiceInterface() {
 
   const displayTimeline = showChatHistory ? timeline : [];
 
+  // Group timeline items into "Turns" (User prompt + following AI responses/tools)
+  const turns: TimelineItem[][] = [];
+  let currentTurn: TimelineItem[] = [];
+
+  timeline.forEach((item) => {
+    if (item.kind === "user" && currentTurn.length > 0) {
+      turns.push(currentTurn);
+      currentTurn = [item];
+    } else {
+      currentTurn.push(item);
+    }
+  });
+  if (currentTurn.length > 0) turns.push(currentTurn);
+
+  const filteredTurns = showChatHistory ? turns : turns.slice(-1);
+  const isMasonry = displayMode === "masonry";
+
   return (
-    <div className="flex flex-col h-[80vh] w-full max-w-2xl mx-auto bg-white border border-hairline rounded-lg overflow-hidden shadow-sm">
+    <div className="flex flex-col w-full min-h-full bg-canvas pb-32">
       {/* Header */}
-      <div className="p-6 border-b border-hairline bg-canvas flex justify-between items-center">
+      <div className="flex justify-between items-center mb-12">
         <div>
-          <h1 className="text-display-md text-ink font-normal">Voice AI Assistant</h1>
-          <p className="text-body-md text-muted mt-2">GPU-Accelerated Conversational Interface</p>
+          <h1 className="text-display-lg sm:text-display-xl text-ink font-bold tracking-tight-xl">
+              Interface de voz para sua interação com LLMs
+          </h1>
+          <p className="text-heading-md text-mute mt-2">
+                Uma interface de voz para descobrir e interagir com ferramentas e agentes de IA em português.
+          </p>
         </div>
         <SettingsModal />
       </div>
 
-      {/* Message List */}
-      <ScrollArea className="flex-1 p-6" ref={scrollRef}>
-        <div className="space-y-3 pb-4">
-          {timeline.length === 0 && !reviewText && (
-            <div className="text-center py-20 text-muted">
-              <p className="text-title-sm">Click the button below to start talking.</p>
-            </div>
-          )}
+      {/* Discovery Canvas or Bubble View */}
+      <div className={cn(
+        isMasonry
+          ? "columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4"
+          : "max-w-3xl mx-auto w-full space-y-8 flex flex-col items-center"
+      )}>
+        {filteredTurns.map((turn, turnIdx) => (
+          <div
+            key={turnIdx}
+            className={cn(
+              isMasonry ? "break-inside-avoid mb-4 inline-block w-full" : "w-full flex flex-col items-center",
+              "animate-in fade-in slide-in-from-bottom-4 duration-500"
+            )}
+            style={{ animationDelay: `${turnIdx * 100}ms` }}
+          >
+            <div className={cn(
+              "p-6 border group transition-all",
+              isMasonry
+                ? "bg-surface-card rounded-2xl border-hairline hover:border-ash"
+                : "bg-surface-elevated rounded-[32px] border-hairline w-full shadow-sm hover:shadow-md"
+            )}>
+              {turn.map((item, idx) => {
+                if (item.kind === "tool") {
+                  return (
+                    <div key={item.id} className="mt-4 first:mt-0">
+                      <ToolCallRow call={item} />
+                    </div>
+                  );
+                }
 
-          {displayTimeline.map((item, idx) => {
-            if (item.kind === "tool") {
-              return (
-                <div key={item.id} className="mr-auto w-full max-w-[85%]">
-                  <ToolCallRow call={item} />
-                </div>
-              );
-            }
-
-            const isUser = item.kind === "user";
-            return (
-              <div
-                key={idx}
-                className={cn(
-                  "flex flex-col max-w-[85%] animate-in fade-in slide-in-from-bottom-2",
-                  isUser ? "ml-auto items-end" : "mr-auto items-start"
-                )}
-              >
-                <span className="text-caption text-muted mb-1 uppercase tracking-wider">
-                  {isUser ? "You" : "AI"}
-                </span>
-                <div
-                  className={cn(
-                    "p-4 rounded-2xl text-body-md shadow-sm min-h-[1.5rem]",
-                    isUser
-                      ? "bg-primary text-on-primary rounded-tr-none"
-                      : "bg-surface-soft text-ink border border-hairline rounded-tl-none"
-                  )}
-                >
-                  {isUser ? (
-                    item.content
-                  ) : item.content ? (
-                    <ReactMarkdown
-                      components={{
-                        p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
-                        ul: ({ children }) => <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>,
-                        ol: ({ children }) => <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>,
-                        code: ({ children }) => (
-                          <code className="bg-black/10 rounded px-1 py-0.5 text-xs font-mono">{children}</code>
-                        ),
-                        pre: ({ children }) => (
-                          <pre className="bg-black/10 rounded p-2 text-xs font-mono overflow-x-auto my-2">{children}</pre>
-                        ),
-                        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
-                      }}
-                    >
-                      {item.content}
-                    </ReactMarkdown>
-                  ) : (
-                    <Loader2 className="w-4 h-4 animate-spin text-muted" />
-                  )}
-                </div>
-              </div>
-            );
-          })}
-
-          {/* Non-history mode: show last message as large card */}
-          {!showChatHistory && lastContentItem && (
-            <div className="flex flex-col items-center justify-center h-full text-center space-y-4 animate-in fade-in zoom-in-95">
-              <div className="bg-surface-soft p-6 rounded-full border border-hairline shadow-inner">
-                <p className="text-display-sm text-ink italic leading-relaxed">
-                  &ldquo;{lastContentItem.content}&rdquo;
-                </p>
-              </div>
-              <span className="text-caption text-muted uppercase tracking-widest font-semibold">
-                {lastContentItem.kind === "user" ? "You said" : "AI Response"}
-              </span>
-            </div>
-          )}
-
-          {reviewText !== null && (
-            <div className="flex flex-col max-w-[90%] ml-auto items-end animate-in fade-in slide-in-from-bottom-2">
-              <span className="text-caption text-muted mb-1 uppercase tracking-wider">Review Transcription</span>
-              <div className="w-full bg-canvas border-2 border-primary rounded-2xl p-3 shadow-md space-y-3 rounded-tr-none">
-                <Textarea
-                  value={reviewText}
-                  onChange={(e) => setReviewText(e.target.value)}
-                  className="min-h-[80px] border-none focus-visible:ring-0 resize-none text-body-md bg-transparent"
-                  placeholder="What did you say?"
-                />
-                <div className="flex justify-end gap-2 pr-1 pb-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleCancelReview}
-                    className="text-muted hover:text-error hover:bg-error/10 hover:border-error/20 rounded-lg"
-                  >
-                    <X className="w-4 h-4 mr-1" /> Clear
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleConfirmReview}
-                    className="bg-primary text-on-primary rounded-lg shadow-sm hover:translate-y-[-1px] transition-transform"
-                  >
-                    <Send className="w-4 h-4 mr-1" /> Send
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-          {showStats && stats && <PerformanceStats stats={stats} />}
-          {isProcessing && !reviewText && (
-            <div
-              className={cn(
-                "flex items-center space-x-2 text-muted animate-pulse",
-                showChatHistory ? "mr-auto" : "justify-center w-full mt-8"
+                const isUser = item.kind === "user";
+                return (
+                  <div key={idx} className={cn("flex flex-col mb-4 last:mb-0")}>
+                    <span className="text-caption-md uppercase tracking-wider text-mute mb-2 flex items-center gap-2">
+                      <div className={cn("w-1.5 h-1.5 rounded-full", isUser ? "bg-primary" : "bg-accent-purple")} />
+                      {isUser ? "You" : "AI"}
+                    </span>
+                    <div className={cn("text-body-md text-ink leading-relaxed")}>
+                      {isUser ? (
+                        <p className="font-semibold text-heading-md">{item.content}</p>
+                      ) : item.content ? (
+                        <ReactMarkdown
+                          components={{
+                            p: ({ children }) => <p className="mb-3 last:mb-0">{children}</p>,
+                            ul: ({ children }) => <ul className="list-disc pl-5 mb-3 space-y-1">{children}</ul>,
+                            ol: ({ children }) => <ol className="list-decimal pl-5 mb-3 space-y-1">{children}</ol>,
+                            code: ({ children }) => (
+                              <code className="bg-black/5 rounded px-1.5 py-0.5 text-xs font-mono">{children}</code>
+                            ),
+                            pre: ({ children }) => (
+                              <pre className="bg-black/5 rounded-xl p-3 text-xs font-mono overflow-x-auto my-3">{children}</pre>
+                            ),
+                          }}
+                        >
+                          {item.content}
+                        </ReactMarkdown>
+                      ) : (
+                        <div className="flex py-2">
+                          <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              {showStats && stats && turnIdx === filteredTurns.length - 1 && (
+                <PerformanceStats stats={stats} />
               )}
-            >
-              <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span className="text-body-md font-medium">Processing...</span>
             </div>
-          )}
-        </div>
-      </ScrollArea>
+          </div>
+        ))}
+      </div>
 
-      {/* Controls */}
-      <div className="p-8 bg-canvas border-t border-hairline flex flex-col items-center space-y-4">
-        <div className="flex items-center space-x-4">
+      {/* Floating Assistant Control */}
+      <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center">
+        {reviewText !== null && (
+          <div className="mb-6 w-[90vw] max-w-lg bg-surface-elevated border border-hairline rounded-[32px] p-6 shadow-2xl animate-in zoom-in-95 fade-in duration-300">
+            <h3 className="text-caption-md uppercase tracking-widest text-mute mb-4 font-bold">Transcription Review</h3>
+            <Textarea
+              value={reviewText}
+              onChange={(e) => setReviewText(e.target.value)}
+              className="min-h-[120px] border-hairline rounded-2xl focus-visible:ring-primary text-heading-md leading-relaxed resize-none bg-surface-soft p-4"
+              placeholder="What did you say?"
+            />
+            <div className="flex justify-end gap-3 mt-6">
+              <Button
+                variant="secondary"
+                onClick={handleCancelReview}
+                className="rounded-full px-6"
+              >
+                Clear
+              </Button>
+              <Button
+                onClick={handleConfirmReview}
+                className="bg-primary text-on-primary rounded-full px-8 hover:bg-primary-pressed shadow-lg"
+              >
+                <Send className="w-4 h-4 mr-2" /> Send
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-4 bg-surface-elevated/80 backdrop-blur-xl border border-hairline rounded-full p-2 pr-4 shadow-xl">
           <Button
             onClick={handleMicClick}
-            className={cn(
-              "w-20 h-20 rounded-full transition-all duration-200",
-              isRecording ? "bg-signature-coral scale-110 shadow-lg" : "bg-primary"
-            )}
             disabled={isProcessing || reviewText !== null}
+            className={cn(
+              "w-16 h-16 rounded-full transition-all duration-300 relative overflow-hidden",
+              isRecording
+                ? "bg-primary scale-110 shadow-primary/20 shadow-2xl"
+                : "bg-primary hover:bg-primary-pressed"
+            )}
           >
             {isRecording ? (
-              <StopCircle className="w-8 h-8 text-on-primary" />
+              <StopCircle className="w-8 h-8 text-on-primary animate-pulse" />
             ) : (
               <Mic className="w-8 h-8 text-on-primary" />
             )}
           </Button>
 
-          {timeline.length > 0 && !isRecording && (
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={stopPlayback}
-              className="w-12 h-12 rounded-full border-hairline text-ink"
-              title="Stop AI Voice"
-            >
-              <StopCircle className="w-6 h-6" />
-            </Button>
-          )}
+          <div className="flex flex-col pr-2">
+            <span className="text-caption-sm font-bold uppercase tracking-widest text-mute">
+              {isRecording ? "Listening" : isProcessing ? "Thinking" : "Voice AI"}
+            </span>
+            <span className="text-body-sm font-medium text-ink/60">
+              {isRecording ? "Speak now" : isProcessing ? "Generating..." : "Click to speak"}
+            </span>
+          </div>
 
-          {timeline.length > 0 && !isRecording && !isProcessing && (
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={clearHistory}
-              className="w-12 h-12 rounded-full border-hairline text-muted hover:text-destructive"
-              title="Clear conversation"
-            >
-              <Trash2 className="w-5 h-5" />
-            </Button>
+          {!isRecording && timeline.length > 0 && (
+            <div className="flex gap-1 pl-2 border-l border-hairline">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={stopPlayback}
+                className="w-10 h-10 rounded-full hover:bg-surface-card"
+                title="Stop AI Voice"
+              >
+                <StopCircle className="w-5 h-5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={clearHistory}
+                className="w-10 h-10 rounded-full hover:bg-surface-card text-mute hover:text-error"
+                title="Clear history"
+              >
+                <Trash2 className="w-5 h-5" />
+              </Button>
+            </div>
           )}
         </div>
-
-        <p className="text-caption text-muted font-medium">
-          {isRecording ? "RECORDING..." : isProcessing ? "PROCESSING..." : "CLICK TO SPEAK"}
-        </p>
-
-        {isRecording && (
-          <div className="flex space-x-1 items-center h-4">
-            {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="w-1 bg-signature-coral rounded-full animate-pulse"
-                style={{ height: `${Math.random() * 100}%`, animationDelay: `${i * 0.1}s` }}
-              />
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
 }
+

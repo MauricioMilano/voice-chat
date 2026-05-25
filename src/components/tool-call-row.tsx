@@ -21,54 +21,54 @@ export function ToolCallRow({ call }: ToolCallRowProps) {
   return (
     <div
       className={cn(
-        "flex flex-col rounded-xl border text-sm overflow-hidden",
-        isError ? "border-red-300 bg-red-50" : "border-hairline bg-surface-soft"
+        "flex flex-col rounded-2xl border text-sm overflow-hidden transition-all duration-300",
+        isError ? "border-error/30 bg-error/5" : "border-hairline bg-surface-soft hover:bg-hairline-soft"
       )}
     >
       <button
         onClick={() => !isInProgress && setExpanded((e) => !e)}
         className={cn(
-          "flex items-center gap-2 px-3 py-2 text-left w-full",
-          !isInProgress && "hover:bg-black/5 cursor-pointer",
+          "flex items-center gap-2 px-4 py-3 text-left w-full",
+          !isInProgress && "cursor-pointer",
           isInProgress && "cursor-default"
         )}
       >
         {isInProgress ? (
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
+          <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
         ) : isError ? (
-          <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+          <AlertCircle className="w-4 h-4 text-error shrink-0" />
         ) : (
-          <Wrench className="w-3.5 h-3.5 text-muted shrink-0" />
+          <Wrench className="w-4 h-4 text-mute shrink-0" />
         )}
 
-        <span className={cn("flex-1 font-mono text-xs truncate", isError ? "text-red-700" : "text-ink")}>
+        <span className={cn("flex-1 font-mono text-xs truncate", isError ? "text-error-deep font-bold" : "text-ink")}>
           {label}
         </span>
 
         {!isInProgress && call.durationMs !== undefined && (
-          <span className="text-caption text-muted shrink-0">{call.durationMs}ms</span>
+          <span className="text-[10px] uppercase font-bold text-mute shrink-0">{call.durationMs}ms</span>
         )}
 
         {!isInProgress && (
           expanded
-            ? <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0" />
-            : <ChevronRight className="w-3.5 h-3.5 text-muted shrink-0" />
+            ? <ChevronDown className="w-4 h-4 text-mute shrink-0" />
+            : <ChevronRight className="w-4 h-4 text-mute shrink-0" />
         )}
       </button>
 
       {expanded && !isInProgress && (
-        <div className="border-t border-hairline px-3 py-2 space-y-2">
+        <div className="border-t border-hairline px-4 py-3 space-y-3 bg-white/50">
           <div>
-            <p className="text-caption text-muted uppercase tracking-wider mb-1">Arguments</p>
-            <pre className="text-xs bg-black/5 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all">
+            <p className="text-[10px] text-mute uppercase tracking-widest font-bold mb-1.5">Arguments</p>
+            <pre className="text-xs bg-black/5 rounded-xl p-3 overflow-x-auto whitespace-pre-wrap break-all font-mono">
               {JSON.stringify(call.args, null, 2)}
             </pre>
           </div>
           <div>
-            <p className="text-caption text-muted uppercase tracking-wider mb-1">Result</p>
+            <p className="text-[10px] text-mute uppercase tracking-widest font-bold mb-1.5">Result</p>
             <pre className={cn(
-              "text-xs rounded p-2 overflow-x-auto whitespace-pre-wrap break-all",
-              isError ? "bg-red-100 text-red-800" : "bg-black/5"
+              "text-xs rounded-xl p-3 overflow-x-auto whitespace-pre-wrap break-all font-mono",
+              isError ? "bg-error/10 text-error-deep underline decoration-error/20" : "bg-black/5"
             )}>
               {call.result ?? ""}
             </pre>
