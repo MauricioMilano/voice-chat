@@ -136,12 +136,13 @@ async function consumeLLMStream(
 export async function runAgenticPipeline(
   config: AppConfig,
   history: Message[],
-  enabledTools: string[],
+  allowedTools: string[] | "*",
   mcpServers: MCPServerConfig[],
-  maxLoop: number
+  maxLoop: number,
+  memory: Record<string, any> = {}
 ): Promise<ReadableStream> {
   const { tools, mcpServers: resolvedMcpServers } = await buildToolRegistry(
-    enabledTools,
+    allowedTools,
     mcpServers
   );
 
@@ -234,12 +235,25 @@ export async function runAgenticPipeline(
               let toolResult = "";
               let isError = false;
               try {
-                const { result: r, mcpServer: ms } = await executeTool(
+                const { result: r, mcpServer: ms, isMemory } = await executeTool(
                   tc.name,
                   tc.args,
-                  resolvedMcpServers
+                  resolvedMcpServers,
+                  memory
                 );
                 toolResult = r;
+
+                // If it was a memory write, emit a specific event for the UI to capture
+                if (isMemory && tc.name === "write_memory") {
+                  controller.enqueue(
+                    JSON.stringify({
+                      type: "memory_write",
+                      key: tc.args.key,
+                      value: tc.args.value,
+                    }) + "\n"
+                  );
+                }
+
                 // Treat results containing "error":" as errors for UI telemetry
                 if (r.includes('"error":"') || r.startsWith("Error:")) {
                   isError = true;

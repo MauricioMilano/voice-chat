@@ -2,16 +2,18 @@
 
 import { useSpeech } from "@/hooks/use-speech";
 import { useSettings } from "@/hooks/use-settings";
+import { useAgents } from "@/hooks/use-agents";
 import { Button } from "@/components/ui/button";
-import { Mic, Loader2, StopCircle, Send, X, Trash2 } from "lucide-react";
+import { Mic, Loader2, StopCircle, Send, X, Trash2, UserCircle2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useEffect, useRef, useState } from "react";
 import { SettingsModal } from "./settings-modal";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { ToolCallRow } from "./tool-call-row";
 import ReactMarkdown from "react-markdown";
-import type { TimelineItem } from "@/lib/message-types";
+import type { TimelineItem, AgentProfile } from "@/lib/message-types";
 import { type TurnStats } from "@/hooks/use-speech";
 
 function PerformanceStats({ stats }: { stats: TurnStats }) {
@@ -48,6 +50,7 @@ function PerformanceStats({ stats }: { stats: TurnStats }) {
 
 export function VoiceInterface() {
   const { reviewSTT, showChatHistory, displayMode, showStats } = useSettings();
+  const { agents, activeAgent, activeAgentId, selectAgent, memory, updateMemory } = useAgents();
   const [reviewText, setReviewText] = useState<string | null>(null);
 
   const {
@@ -63,6 +66,11 @@ export function VoiceInterface() {
     sendTextToBackend,
     stats,
   } = useSpeech({
+    agent: activeAgent,
+    memory: memory,
+    onMemoryUpdate: (key, value) => {
+      updateMemory(key, value);
+    },
     onStop: async (blob) => {
       if (reviewSTT) {
         const text = await transcribeAudio(blob);
@@ -72,6 +80,13 @@ export function VoiceInterface() {
       }
     },
   });
+
+  // Dynamic CSS variables for the accent color
+  useEffect(() => {
+    if (activeAgent?.accentColor) {
+      document.documentElement.style.setProperty('--primary', activeAgent.accentColor);
+    }
+  }, [activeAgent?.accentColor]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -125,8 +140,8 @@ export function VoiceInterface() {
   return (
     <div className="flex flex-col w-full min-h-full bg-canvas pb-32">
       {/* Header */}
-      <div className="flex justify-between items-center mb-12">
-        <div>
+      <div className="flex justify-between items-start mb-12">
+        <div className="flex-1">
           <h1 className="text-display-lg sm:text-display-xl text-ink font-bold tracking-tight-xl">
               Interface de voz para sua interação com LLMs
           </h1>
@@ -134,7 +149,34 @@ export function VoiceInterface() {
                 Uma interface de voz para descobrir e interagir com ferramentas e agentes de IA em português.
           </p>
         </div>
-        <SettingsModal />
+        <div className="flex items-center gap-3">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="rounded-full pl-2 pr-4 h-10 border-hairline hover:bg-surface-card transition-all">
+                <span className="text-xl mr-2">{activeAgent?.avatar}</span>
+                <span className="font-semibold text-body-md text-ink mr-1">{activeAgent?.name}</span>
+                <ChevronDown className="w-4 h-4 text-mute" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-[200px] rounded-2xl bg-canvas border-hairline shadow-xl">
+              {agents.map((agent) => (
+                <DropdownMenuItem
+                  key={agent.id}
+                  onClick={() => selectAgent(agent.id)}
+                  className={cn(
+                    "flex items-center gap-3 p-3 cursor-pointer rounded-xl mb-1 last:mb-0",
+                    activeAgentId === agent.id ? "bg-primary/10 text-primary" : "hover:bg-surface-card"
+                  )}
+                >
+                  <span className="text-xl">{agent.avatar}</span>
+                  <span className="font-medium text-ink flex-1">{agent.name}</span>
+                  {activeAgentId === agent.id && <div className="w-2 h-2 rounded-full bg-primary" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <SettingsModal />
+        </div>
       </div>
 
       {/* Discovery Canvas or Bubble View */}

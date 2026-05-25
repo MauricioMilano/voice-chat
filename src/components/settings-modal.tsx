@@ -7,14 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Settings, RefreshCw, Loader2, Plus, Trash2, Wrench, CheckCircle2, XCircle } from "lucide-react";
 import { useSettings } from "@/hooks/use-settings";
+import { useAgents } from "@/hooks/use-agents";
+import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import type { MCPServerConfig } from "@/lib/message-types";
+import type { Message, MCPServerConfig, AgentProfile } from "@/lib/message-types";
 import { nanoid } from "@/lib/utils";
 
 const BUILTIN_TOOLS = [
@@ -37,6 +40,7 @@ export function SettingsModal() {
     mcpServers, setMcpServers,
     saveSettings,
   } = useSettings();
+  const { agents, activeAgent, activeAgentId, updateAgent, addAgent, deleteAgent, selectAgent, memory } = useAgents();
   const [models, setModels] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [open, setOpen] = useState(false);
@@ -152,8 +156,9 @@ export function SettingsModal() {
         </DialogHeader>
 
         <Tabs defaultValue="api" className="mt-2" onValueChange={(tab) => { if (tab === "mcp") probeAllEnabled(mcpServers); }}>
-          <TabsList className="grid w-full grid-cols-4 bg-surface-strong text-ink">
+          <TabsList className="grid w-full grid-cols-5 bg-surface-strong text-ink">
             <TabsTrigger value="api" className="data-[state=inactive]:text-body">API</TabsTrigger>
+            <TabsTrigger value="agents" className="data-[state=inactive]:text-body">Agents</TabsTrigger>
             <TabsTrigger value="tools" className="data-[state=inactive]:text-body">Tools</TabsTrigger>
             <TabsTrigger value="mcp" className="data-[state=inactive]:text-body">MCP</TabsTrigger>
             <TabsTrigger value="behavior" className="data-[state=inactive]:text-body">Behavior</TabsTrigger>
@@ -195,6 +200,125 @@ export function SettingsModal() {
                 <p className="text-caption text-body">Confirm or edit text before sending to AI</p>
               </div>
               <Switch id="review-stt" checked={reviewSTT} onCheckedChange={setReviewSTT} />
+            </div>
+          </TabsContent>
+
+          {/* Agents Tab */}
+          <TabsContent value="agents" className="space-y-4 pt-4">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <Label className="text-body-md font-medium">Manage Agents</Label>
+                <Button variant="outline" size="sm" onClick={() => addAgent({
+                  id: nanoid(),
+                  name: "New Agent",
+                  avatar: "🤖",
+                  systemPrompt: "Você é um assistente...",
+                  memoryPrompt: "Lembre fatos...",
+                  allowedTools: "*",
+                  voiceProfile: "pt_BR-faber-medium",
+                  accentColor: "#e60023"
+                })}>
+                  <Plus className="w-4 h-4 mr-1" /> New
+                </Button>
+              </div>
+
+              <div className="grid gap-3">
+                {agents.map((agent) => (
+                  <div key={agent.id} className={cn(
+                    "p-3 rounded-2xl border transition-all cursor-pointer",
+                    activeAgentId === agent.id ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-hairline hover:bg-surface-card"
+                  )} onClick={() => selectAgent(agent.id)}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="text-2xl">{agent.avatar}</span>
+                        <div>
+                          <p className="text-body-md font-semibold text-ink">{agent.name}</p>
+                          <p className="text-caption text-body line-clamp-1">{agent.allowedTools === "*" ? "All Tools" : `${agent.allowedTools.length} Tools`}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted hover:text-ink" onClick={(e) => {
+                          e.stopPropagation();
+                          // Toggle edit mode or show details
+                          toast.info("Edit modal for agents coming soon - using inline edit for now");
+                        }}>
+                          <Wrench className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted hover:text-primary" onClick={(e) => {
+                          e.stopPropagation();
+                          deleteAgent(agent.id);
+                        }}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              
+              {activeAgent && (
+                <div className="mt-6 space-y-4 border-t border-hairline pt-4 animate-in fade-in slide-in-from-top-2">
+                  <div className="grid gap-2">
+                    <Label className="text-body-md font-medium">Agent Name</Label>
+                    <Input value={activeAgent.name} onChange={(e) => updateAgent({ ...activeAgent, name: e.target.value })} className="border-hairline" />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label className="text-body-md font-medium">System Prompt</Label>
+                    <Textarea 
+                      value={activeAgent.systemPrompt} 
+                      onChange={(e) => updateAgent({ ...activeAgent, systemPrompt: e.target.value })} 
+                      className="min-h-[100px] border-hairline text-caption" 
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label className="text-body-md font-medium">Memory Prompt</Label>
+                    <Textarea 
+                      value={activeAgent.memoryPrompt} 
+                      onChange={(e) => updateAgent({ ...activeAgent, memoryPrompt: e.target.value })} 
+                      className="min-h-[60px] border-hairline text-caption" 
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label className="text-body-md font-medium">Accent Color</Label>
+                      <div className="flex gap-2">
+                        <Input type="color" value={activeAgent.accentColor} onChange={(e) => updateAgent({ ...activeAgent, accentColor: e.target.value })} className="h-10 w-12 p-1 border-hairline" />
+                        <Input value={activeAgent.accentColor} onChange={(e) => updateAgent({ ...activeAgent, accentColor: e.target.value })} className="flex-1 border-hairline" />
+                      </div>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label className="text-body-md font-medium">Tools</Label>
+                      <Select value={activeAgent.allowedTools === "*" ? "*" : "custom"} onValueChange={(val) => updateAgent({ ...activeAgent, allowedTools: val === "*" ? "*" : [] })}>
+                        <SelectTrigger className="border-hairline">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="*">All Tools (*)</SelectItem>
+                          <SelectItem value="custom">Restricted List</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label className="text-body-md font-medium">Current Memory</Label>
+                    <div className="bg-surface-soft border border-hairline rounded-xl p-3 max-h-[150px] overflow-y-auto">
+                      {Object.keys(memory).length > 0 ? (
+                        <div className="grid gap-2">
+                          {Object.entries(memory).map(([k, v]) => (
+                            <div key={k} className="flex justify-between items-start gap-2 text-caption">
+                              <span className="font-bold text-ink shrink-0">{k}:</span>
+                              <span className="text-body flex-1 text-right">{String(v)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-caption text-mute italic">No memory stored yet.</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </TabsContent>
 

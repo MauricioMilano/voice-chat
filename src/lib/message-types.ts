@@ -17,6 +17,7 @@ export type StreamEvent =
   | { type: "text"; text: string; audio: string }
   | { type: "tool_call"; id: string; name: string; args: unknown; mcpServer?: string }
   | { type: "tool_result"; id: string; name: string; result: string; durationMs: number; isError: boolean }
+  | { type: "memory_write"; key: string; value: any }
   | { type: "final" }
   | { type: "error"; message: string };
 
@@ -24,6 +25,17 @@ export type TimelineItem =
   | { kind: "user"; content: string }
   | { kind: "assistant"; content: string }
   | { kind: "tool"; id: string; name: string; args: unknown; mcpServer?: string; result?: string; durationMs?: number; isError?: boolean };
+
+export interface AgentProfile {
+  id: string;
+  name: string;
+  avatar: string;
+  systemPrompt: string;
+  memoryPrompt: string;
+  allowedTools: string[] | "*";
+  voiceProfile: string;
+  accentColor: string;
+}
 
 export interface MCPServerConfig {
   id: string;

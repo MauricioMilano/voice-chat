@@ -1,51 +1,16 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import type { Message, StreamEvent, MCPServerConfig, TimelineItem } from "@/lib/message-types";
+import type { Message, StreamEvent, MCPServerConfig, TimelineItem, AgentProfile } from "@/lib/message-types";
 
 const HISTORY_KEY = "voice_history";
 const TIMELINE_KEY = "voice_timeline";
 const MAX_HISTORY = 100;
 
-function loadHistory(): Message[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as Message[];
-  } catch {
-    return [];
-  }
-}
-
-function saveHistory(messages: Message[]) {
-  const nonSystem = messages.filter((m) => m.role !== "system");
-  const trimmed = nonSystem.slice(-MAX_HISTORY);
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed));
-  } catch {}
-}
-
-function loadTimeline(): TimelineItem[] {
-  try {
-    const raw = localStorage.getItem(TIMELINE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as TimelineItem[];
-  } catch {
-    return [];
-  }
-}
-
-function saveTimeline(items: TimelineItem[]) {
-  try {
-    localStorage.setItem(TIMELINE_KEY, JSON.stringify(items));
-  } catch {}
-}
-
-// Keep for backward-compat with ToolCallRow
 export interface ToolCallEntry {
   id: string;
   name: string;
-  args: unknown;
+  args: any;
   mcpServer?: string;
   result?: string;
   durationMs?: number;
@@ -59,9 +24,44 @@ export interface TurnStats {
   voiceDurationMs?: number;
 }
 
-export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
+export interface SpeechOptions {
+  onStop?: (blob: Blob) => void;
+  onMemoryUpdate?: (key: string, value: any) => void;
+  agent?: AgentProfile;
+  memory?: Record<string, any>;
+}
+
+export function useSpeech(options?: SpeechOptions) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Helper functions for storage
+  function loadHistory(): Message[] {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      if (!raw) return [];
+      return JSON.parse(raw) as Message[];
+    } catch { return []; }
+  }
+
+  function saveHistory(messages: Message[]) {
+    const nonSystem = messages.filter((m) => m.role !== "system");
+    const trimmed = nonSystem.slice(-MAX_HISTORY);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed)); } catch {}
+  }
+
+  function loadTimeline(): TimelineItem[] {
+    try {
+      const raw = localStorage.getItem(TIMELINE_KEY);
+      if (!raw) return [];
+      return JSON.parse(raw) as TimelineItem[];
+    } catch { return []; }
+  }
+
+  function saveTimeline(items: TimelineItem[]) {
+    try { localStorage.setItem(TIMELINE_KEY, JSON.stringify(items)); } catch {}
+  }
+
   const [timeline, setTimeline] = useState<TimelineItem[]>([]);
   const [history, setHistory] = useState<Message[]>([]);
   const [stats, setStats] = useState<TurnStats | null>(null);
@@ -241,6 +241,10 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
               ...prev,
               { kind: "tool", id: event.id, name: event.name, args: event.args, ...(event.mcpServer ? { mcpServer: event.mcpServer } : {}) },
             ]);
+          } else if (event.type === "memory_write") {
+            if (options?.onMemoryUpdate) {
+              options.onMemoryUpdate(event.key, event.value);
+            }
           } else if (event.type === "tool_result") {
             updateTimeline((prev) =>
               prev.map((item) =>
@@ -342,6 +346,8 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
           mcpServers: settings.mcpServers,
           maxLoop: settings.maxLoop,
           enabledTools: settings.enabledTools,
+          agent: options?.agent,
+          memory: options?.memory,
         }),
       });
       await consumeStream(response, userText, currentHistory);
@@ -381,6 +387,8 @@ export function useSpeech(options?: { onStop?: (blob: Blob) => void }) {
           mcpServers: settings.mcpServers,
           maxLoop: settings.maxLoop,
           enabledTools: settings.enabledTools,
+          agent: options?.agent,
+          memory: options?.memory,
         }),
       });
       await consumeStream(response, text, currentHistory);
