@@ -33,11 +33,12 @@ export async function POST(req: NextRequest) {
       if (!audioFile) {
         return NextResponse.json({ error: "No audio provided" }, { status: 400 });
       }
-      userText = await transcribeAudio(audioFile, config.sidecarUrl);
+      const sttResult = await transcribeAudio(audioFile, config.sidecarUrl);
+      userText = sttResult.text;
       console.log(`[STT] User said: "${userText}"`);
 
       if (onlyStt) {
-        return NextResponse.json({ userText });
+        return NextResponse.json({ userText, words: sttResult.words });
       }
     } else if (contentType.includes("application/json")) {
       const body = await req.json();

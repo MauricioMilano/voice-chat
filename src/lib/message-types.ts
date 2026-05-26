@@ -14,7 +14,7 @@ export type Message =
   | { role: "tool"; tool_call_id: string; name: string; content: string };
 
 export type StreamEvent =
-  | { type: "text"; text: string; audio: string }
+  | { type: "text"; text: string; audio: string; timings?: Array<{ word: string; start: number; end: number }> }
   | { type: "tool_call"; id: string; name: string; args: unknown; mcpServer?: string }
   | { type: "tool_result"; id: string; name: string; result: string; durationMs: number; isError: boolean }
   | { type: "memory_write"; key: string; value: any }

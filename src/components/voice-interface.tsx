@@ -48,6 +48,8 @@ function PerformanceStats({ stats }: { stats: TurnStats }) {
   );
 }
 
+import { WordHighlighter } from "./word-highlighter";
+
 export function VoiceInterface() {
   const { reviewSTT, showChatHistory, displayMode, showStats } = useSettings();
   const { agents, activeAgent, activeAgentId, selectAgent, memory, updateMemory } = useAgents();
@@ -65,6 +67,7 @@ export function VoiceInterface() {
     sendAudioToBackend,
     sendTextToBackend,
     stats,
+    playingWord,
   } = useSpeech({
     agent: activeAgent,
     memory: memory,
@@ -222,7 +225,14 @@ export function VoiceInterface() {
                       ) : item.content ? (
                         <ReactMarkdown
                           components={{
-                            p: ({ children }) => <p className="mb-3 last:mb-0">{children}</p>,
+                            p: ({ children }) => {
+                              // Only highlight the last turn's assistant message
+                              const isLastTurn = turnIdx === filteredTurns.length - 1;
+                              if (!isUser && isLastTurn && typeof children === 'string') {
+                                return <WordHighlighter text={children} activeWord={playingWord} activeAgentColor={activeAgent?.accentColor} />;
+                              }
+                              return <p className="mb-3 last:mb-0">{children}</p>;
+                            },
                             ul: ({ children }) => <ul className="list-disc pl-5 mb-3 space-y-1">{children}</ul>,
                             ol: ({ children }) => <ol className="list-decimal pl-5 mb-3 space-y-1">{children}</ol>,
                             code: ({ children }) => (

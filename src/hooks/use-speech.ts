@@ -85,8 +85,9 @@ export function useSpeech(options?: SpeechOptions) {
   const audioChunksRef = useRef<Blob[]>([]);
   const audioContextRef = useRef<AudioContext | null>(null);
   const currentAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const audioQueueRef = useRef<string[]>([]);
+  const audioQueueRef = useRef<Array<{ audio: string; timings?: any[] }>>([]);
   const isPlayingRef = useRef(false);
+  const [playingWord, setPlayingWord] = useState<string | null>(null);
 
   useEffect(() => {
     const savedHistory = loadHistory();
@@ -118,7 +119,7 @@ export function useSpeech(options?: SpeechOptions) {
   const processAudioQueue = useCallback(async () => {
     if (isPlayingRef.current || audioQueueRef.current.length === 0) return;
     isPlayingRef.current = true;
-    const base64Audio = audioQueueRef.current.shift()!;
+    const { audio: base64Audio, timings } = audioQueueRef.current.shift()!;
     if (!audioContextRef.current) {
       audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
     }
@@ -135,17 +136,48 @@ export function useSpeech(options?: SpeechOptions) {
       const source = audioContextRef.current.createBufferSource();
       source.buffer = audioBuffer;
       source.connect(audioContextRef.current.destination);
-      source.onended = () => { isPlayingRef.current = false; processAudioQueue(); };
+      
+      // Timing logic for highlighting
+      if (timings && timings.length > 0) {
+        let lastWord: string | null = null;
+        const startTime = audioContextRef.current.currentTime;
+        
+        const updateHighlight = () => {
+          if (!isPlayingRef.current) return;
+          const elapsed = audioContextRef.current!.currentTime - startTime;
+          const currentTiming = timings.find(t => elapsed >= t.start && elapsed <= t.end);
+          
+          if (currentTiming && currentTiming.word !== lastWord) {
+            setPlayingWord(currentTiming.word);
+            lastWord = currentTiming.word;
+          } else if (!currentTiming && lastWord !== null) {
+              setPlayingWord(null);
+              lastWord = null;
+          }
+          
+          if (elapsed < audioBuffer.duration) {
+            requestAnimationFrame(updateHighlight);
+          }
+        };
+        requestAnimationFrame(updateHighlight);
+      }
+
+      source.onended = () => { 
+        isPlayingRef.current = false; 
+        setPlayingWord(null);
+        processAudioQueue(); 
+      };
       source.start(0);
       currentAudioSourceRef.current = source;
     } catch {
       isPlayingRef.current = false;
+      setPlayingWord(null);
       processAudioQueue();
     }
   }, []);
 
-  const playAudio = useCallback(async (base64Audio: string) => {
-    audioQueueRef.current.push(base64Audio);
+  const playAudio = useCallback(async (base64Audio: string, timings?: any[]) => {
+    audioQueueRef.current.push({ audio: base64Audio, timings });
     processAudioQueue();
   }, [processAudioQueue]);
 
@@ -229,7 +261,7 @@ export function useSpeech(options?: SpeechOptions) {
                 const now = performance.now();
                 setStats((prev) => ({ ...prev, ttfwMs: now - turnStartTimeRef.current }));
               }
-              await playAudio(event.audio);
+              await playAudio(event.audio, event.timings);
             }
           } else if (event.type === "tool_call") {
             const entry: ToolCallEntry = {
@@ -412,6 +444,7 @@ export function useSpeech(options?: SpeechOptions) {
     sendTextToBackend,
     sendAudioToBackend,
     stats,
+    playingWord,
   };
 }
 

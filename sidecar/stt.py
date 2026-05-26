@@ -49,32 +49,51 @@ from faster_whisper import WhisperModel
 logger = logging.getLogger(__name__)
 
 class Transcriber:
-    def __init__(self, model_size="large-v3-turbo", device="cuda", compute_type="float16"):
+    def __init__(self, model_size="large-v3-turbo", device=None, compute_type=None):
         self.model_size = model_size
-        self.device = device
-        self.compute_type = compute_type
+        
+        # Detect device if not provided
+        if device is None:
+            # Check if CUDA is actually available via environment or presence of driver files
+            # This avoids the "CUDA version insufficient" crash before it happens
+            cuda_is_likely_available = os.path.exists("/proc/driver/nvidia/version") or \
+                                     os.path.exists("/dev/nvidia0")
+            
+            self.device = "cuda" if cuda_is_likely_available else "cpu"
+        else:
+            self.device = device
+            
+        if compute_type is None:
+            self.compute_type = "float16" if self.device == "cuda" else "int8"
+        else:
+            self.compute_type = compute_type
+            
         self.model = None
         self._initialize_model()
 
     def _initialize_model(self):
         try:
-            logger.info(f"Attempting to initialize WhisperModel with device={self.device}, compute_type={self.compute_type}")
+            logger.info(f"Initializing WhisperModel (device={self.device}, compute_type={self.compute_type})")
             self.model = WhisperModel(self.model_size, device=self.device, compute_type=self.compute_type)
-            # Try a dummy transcription to force load libraries
-            logger.info("WhisperModel initialized. Testing CUDA libraries...")
-            # We don't actually transcribe here to avoid delay, 
-            # but we'll catch the error in the first real transcription.
-            logger.info("WhisperModel ready.")
+            logger.info(f"WhisperModel ready on {self.device}.")
         except Exception as e:
-            logger.error(f"Failed to initialize WhisperModel with CUDA: {e}")
-            self._fallback_to_cpu()
+            if self.device == "cuda":
+                logger.warning(f"CUDA initialization failed, retrying on CPU: {e}")
+                self._fallback_to_cpu()
+            else:
+                logger.error(f"Failed to initialize WhisperModel on CPU: {e}")
+                raise e
 
     def _fallback_to_cpu(self):
         logger.info("Falling back to CPU initialization.")
         self.device = "cpu"
         self.compute_type = "int8"
-        self.model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
-        logger.info("WhisperModel initialized successfully on CPU.")
+        try:
+            self.model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
+            logger.info("WhisperModel initialized successfully on CPU.")
+        except Exception as e:
+            logger.error(f"Critical failure: Could not initialize WhisperModel even on CPU: {e}")
+            raise e
 
     def transcribe(self, audio_bytes):
         try:
@@ -90,9 +109,24 @@ class Transcriber:
                 vad_parameters=dict(min_silence_duration_ms=500),
                 condition_on_previous_text=True,
                 initial_prompt="Transcrição em português brasileiro.",
+                word_timestamps=True,
             )
-            text = " ".join([segment.text for segment in segments]).strip()
-            return text
+            
+            all_words = []
+            segment_texts = []
+            for segment in segments:
+                segment_texts.append(segment.text)
+                if segment.words:
+                    for w in segment.words:
+                        all_words.append({
+                            "word": w.word.strip(),
+                            "start": round(w.start, 3),
+                            "end": round(w.end, 3),
+                            "probability": round(w.probability, 2)
+                        })
+            
+            text = " ".join(segment_texts).strip()
+            return {"text": text, "words": all_words}
         except Exception as e:
             logger.error(f"Transcription error: {e}")
             if self.device == "cuda":
@@ -100,4 +134,4 @@ class Transcriber:
                 self._fallback_to_cpu()
                 # Retry once with CPU
                 return self.transcribe(audio_bytes)
-            return ""
+            return {"text": "", "words": []}

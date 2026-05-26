@@ -40,11 +40,11 @@ async function consumeLLMStream(
     const text = sanitizeForTTS(currentChunk);
     if (!text) return;
     try {
-      const audio = await synthesizeText(text, sidecarUrl, voiceProfile);
-      controller.enqueue(JSON.stringify({ type: "text", text, audio }) + "\n");
+      const { audio, timings } = await synthesizeText(text, sidecarUrl, voiceProfile);
+      controller.enqueue(JSON.stringify({ type: "text", text, audio, timings }) + "\n");
     } catch {
       // TTS optional — still enqueue text without audio
-      controller.enqueue(JSON.stringify({ type: "text", text, audio: "" }) + "\n");
+      controller.enqueue(JSON.stringify({ type: "text", text, audio: "", timings: [] }) + "\n");
     }
     currentChunk = "";
   };

@@ -1,8 +1,9 @@
 import io
 import os
+import base64
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 from fastapi import FastAPI, UploadFile, File
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from stt import Transcriber
 from tts import Synthesizer
@@ -26,13 +27,13 @@ tts_engine = Synthesizer()
 async def speech_to_text(audio: UploadFile = File(...)):
     audio_bytes = await audio.read()
     if not audio_bytes or len(audio_bytes) < 100:
-        return {"text": ""}
-    text = stt_engine.transcribe(audio_bytes)
-    if text:
-        print(f"STT TRANSCRIPTION: {text}")
+        return {"text": "", "words": []}
+    result = stt_engine.transcribe(audio_bytes)
+    if result["text"]:
+        print(f"STT TRANSCRIPTION: {result['text']}")
     else:
         print(f"STT: No speech detected in audio ({len(audio_bytes)} bytes)")
-    return {"text": text}
+    return result
 
 @app.get("/voices")
 async def list_voices():
@@ -50,10 +51,19 @@ async def text_to_speech(data: dict):
     text = data.get("text", "")
     voice = data.get("voice") # Optional voice override
     if not text:
-        return {"error": "No text provided"}, 400
+        return JSONResponse({"error": "No text provided"}, status_code=400)
     
-    audio_stream = tts_engine.synthesize(text, model_name=voice)
-    return StreamingResponse(audio_stream, media_type="audio/wav")
+    audio_stream, timings = tts_engine.synthesize(text, model_name=voice)
+    
+    # Converta para base64 para enviar junto com os metadados
+    audio_content = audio_stream.read()
+    audio_b64 = base64.b64encode(audio_content).decode('utf-8')
+    
+    return {
+        "audio": audio_b64,
+        "timings": timings,
+        "format": "wav"
+    }
 
 if __name__ == "__main__":
     import uvicorn

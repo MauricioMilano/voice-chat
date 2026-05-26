@@ -1,7 +1,7 @@
 export async function transcribeAudio(
   audioBlob: Blob,
   sidecarUrl: string
-): Promise<string> {
+): Promise<{ text: string; words: any[] }> {
   const formData = new FormData();
   formData.append("audio", audioBlob, "audio.webm");
 
@@ -14,15 +14,14 @@ export async function transcribeAudio(
     throw new Error("STT failed");
   }
 
-  const result = await response.json();
-  return result.text as string;
+  return await response.json();
 }
 
 export async function synthesizeText(
   text: string,
   sidecarUrl: string,
   voice?: string
-): Promise<string> {
+): Promise<{ audio: string; timings: any[] }> {
   const response = await fetch(`${sidecarUrl}/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -33,7 +32,9 @@ export async function synthesizeText(
     throw new Error("TTS failed");
   }
 
-  const blob = await response.blob();
-  const arrayBuffer = await blob.arrayBuffer();
-  return Buffer.from(arrayBuffer).toString("base64");
+  const result = await response.json();
+  return {
+    audio: result.audio,
+    timings: result.timings || []
+  };
 }
