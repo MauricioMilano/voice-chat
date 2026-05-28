@@ -35,6 +35,7 @@ export function SettingsModal() {
     showChatHistory, setShowChatHistory,
     displayMode, setDisplayMode,
     showStats, setShowStats,
+    ttsEnabled, setTtsEnabled,
     maxLoop, setMaxLoop,
     enabledTools, setEnabledTools,
     mcpServers, setMcpServers,
@@ -578,6 +579,14 @@ export function SettingsModal() {
                 <p className="text-caption text-body">Display latency metrics for the last turn</p>
               </div>
               <Switch id="show-stats" checked={showStats} onCheckedChange={setShowStats} />
+            </div>
+
+            <div className="flex items-center justify-between py-2 border-t border-hairline pt-6">
+              <div className="flex flex-col space-y-1">
+                <Label htmlFor="tts-enabled" className="text-body-md font-medium">Voice Output</Label>
+                <p className="text-caption text-body">Play AI responses as audio</p>
+              </div>
+              <Switch id="tts-enabled" checked={ttsEnabled} onCheckedChange={setTtsEnabled} />
             </div>
           </TabsContent>
         </Tabs>

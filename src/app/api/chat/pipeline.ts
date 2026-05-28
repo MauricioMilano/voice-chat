@@ -36,14 +36,17 @@ async function consumeLLMStream(
   > = {};
 
   const flush = async () => {
-    if (!produceTTS || !currentChunk.trim()) return;
+    if (!currentChunk.trim()) return;
     const text = sanitizeForTTS(currentChunk);
     if (!text) return;
-    try {
-      const { audio, timings } = await synthesizeText(text, sidecarUrl, voiceProfile);
-      controller.enqueue(JSON.stringify({ type: "text", text, audio, timings }) + "\n");
-    } catch {
-      // TTS optional — still enqueue text without audio
+    if (produceTTS) {
+      try {
+        const { audio, timings } = await synthesizeText(text, sidecarUrl, voiceProfile);
+        controller.enqueue(JSON.stringify({ type: "text", text, audio, timings }) + "\n");
+      } catch {
+        controller.enqueue(JSON.stringify({ type: "text", text, audio: "", timings: [] }) + "\n");
+      }
+    } else {
       controller.enqueue(JSON.stringify({ type: "text", text, audio: "", timings: [] }) + "\n");
     }
     currentChunk = "";
@@ -141,7 +144,8 @@ export async function runAgenticPipeline(
   mcpServers: MCPServerConfig[],
   maxLoop: number,
   memory: Record<string, any> = {},
-  voiceProfile?: string
+  voiceProfile?: string,
+  produceTTS: boolean = true
 ): Promise<ReadableStream> {
   const { tools, mcpServers: resolvedMcpServers } = await buildToolRegistry(
     allowedTools,
@@ -198,7 +202,7 @@ export async function runAgenticPipeline(
           const result = await consumeLLMStream(
             llmResponse,
             controller,
-            true, // produceTTS — will only matter on "stop" result
+            produceTTS,
             config.sidecarUrl,
             voiceProfile
           );

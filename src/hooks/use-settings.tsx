@@ -13,6 +13,7 @@ interface SettingsContextType {
   showChatHistory: boolean;
   displayMode: "masonry" | "bubbles";
   showStats: boolean;
+  ttsEnabled: boolean;
   maxLoop: number;
   enabledTools: string[];
   mcpServers: MCPServerConfig[];
@@ -23,6 +24,7 @@ interface SettingsContextType {
   setShowChatHistory: (show: boolean) => void;
   setDisplayMode: (mode: "masonry" | "bubbles") => void;
   setShowStats: (show: boolean) => void;
+  setTtsEnabled: (enabled: boolean) => void;
   setMaxLoop: (n: number) => void;
   setEnabledTools: (tools: string[]) => void;
   setMcpServers: (servers: MCPServerConfig[]) => void;
@@ -39,6 +41,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [showChatHistory, setShowChatHistory] = useState(true);
   const [displayMode, setDisplayMode] = useState<"masonry" | "bubbles">("masonry");
   const [showStats, setShowStats] = useState(false);
+  const [ttsEnabled, setTtsEnabled] = useState(true);
   const [maxLoop, setMaxLoop] = useState(20);
   const [enabledTools, setEnabledTools] = useState<string[]>(ALL_BUILTIN_TOOLS);
   const [mcpServers, setMcpServers] = useState<MCPServerConfig[]>([]);
@@ -54,6 +57,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setShowChatHistory(parsed.showChatHistory !== undefined ? parsed.showChatHistory : true);
       setDisplayMode(parsed.displayMode || "masonry");
       setShowStats(parsed.showStats || false);
+      setTtsEnabled(parsed.ttsEnabled !== undefined ? parsed.ttsEnabled : true);
       setMaxLoop(typeof parsed.maxLoop === "number" ? parsed.maxLoop : 20);
       setEnabledTools(Array.isArray(parsed.enabledTools) ? parsed.enabledTools : ALL_BUILTIN_TOOLS);
     }
@@ -68,7 +72,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const saveSettings = () => {
     localStorage.setItem(
       "voice-ai-settings",
-      JSON.stringify({ apiUrl, apiKey, model, reviewSTT, showChatHistory, displayMode, showStats, maxLoop, enabledTools })
+      JSON.stringify({ apiUrl, apiKey, model, reviewSTT, showChatHistory, displayMode, showStats, ttsEnabled, maxLoop, enabledTools })
     );
     localStorage.setItem("mcp_servers", JSON.stringify(mcpServers));
     document.cookie = `api_url=${apiUrl}; path=/`;
@@ -78,13 +82,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     document.cookie = `show_chat_history=${showChatHistory}; path=/`;
     document.cookie = `display_mode=${displayMode}; path=/`;
     document.cookie = `show_performance_stats=${showStats}; path=/`;
+    document.cookie = `tts_enabled=${ttsEnabled}; path=/`;
   };
 
   return (
     <SettingsContext.Provider
       value={{
-        apiUrl, apiKey, model, reviewSTT, showChatHistory, displayMode, showStats, maxLoop, enabledTools, mcpServers,
-        setApiUrl, setApiKey, setModel, setReviewSTT, setShowChatHistory, setDisplayMode, setShowStats,
+        apiUrl, apiKey, model, reviewSTT, showChatHistory, displayMode, showStats, ttsEnabled, maxLoop, enabledTools, mcpServers,
+        setApiUrl, setApiKey, setModel, setReviewSTT, setShowChatHistory, setDisplayMode, setShowStats, setTtsEnabled,
         setMaxLoop, setEnabledTools, setMcpServers,
         saveSettings,
       }}

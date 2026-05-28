@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
     let allowedTools: string[] | "*" = "*";
     let agent: AgentProfile | null = null;
     let memory: Record<string, any> = {};
+    let ttsEnabled = true;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
@@ -49,6 +50,7 @@ export async function POST(req: NextRequest) {
       if (body.allowedTools) allowedTools = body.allowedTools;
       if (body.agent) agent = body.agent;
       if (body.memory) memory = body.memory;
+      if (typeof body.ttsEnabled === "boolean") ttsEnabled = body.ttsEnabled;
     }
 
     if (!userText) {
@@ -77,13 +79,14 @@ export async function POST(req: NextRequest) {
     ];
 
     const stream = await runAgenticPipeline(
-      config, 
-      messages, 
-      agent?.allowedTools || allowedTools, 
-      mcpServers, 
+      config,
+      messages,
+      agent?.allowedTools || allowedTools,
+      mcpServers,
       maxLoop,
       memory,
-      agent?.voiceProfile
+      agent?.voiceProfile,
+      ttsEnabled
     );
 
     return new Response(stream, {

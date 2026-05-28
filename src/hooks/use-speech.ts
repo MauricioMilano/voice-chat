@@ -325,7 +325,7 @@ export function useSpeech(options?: SpeechOptions) {
     }
   }
 
-  function getRequestSettings(): { mcpServers: MCPServerConfig[]; maxLoop: number; enabledTools: string[] } {
+  function getRequestSettings(): { mcpServers: MCPServerConfig[]; maxLoop: number; enabledTools: string[]; ttsEnabled: boolean } {
     try {
       const savedSettings = localStorage.getItem("voice-ai-settings");
       const savedMcp = localStorage.getItem("mcp_servers");
@@ -335,9 +335,10 @@ export function useSpeech(options?: SpeechOptions) {
         mcpServers: mcp.filter((m) => m.enabled),
         maxLoop: typeof s.maxLoop === "number" ? s.maxLoop : 20,
         enabledTools: Array.isArray(s.enabledTools) ? s.enabledTools : ["time_date", "calculator", "web_search"],
+        ttsEnabled: s.ttsEnabled !== undefined ? s.ttsEnabled : true,
       };
     } catch {
-      return { mcpServers: [], maxLoop: 20, enabledTools: ["time_date", "calculator", "web_search"] };
+      return { mcpServers: [], maxLoop: 20, enabledTools: ["time_date", "calculator", "web_search"], ttsEnabled: true };
     }
   }
 
@@ -378,6 +379,7 @@ export function useSpeech(options?: SpeechOptions) {
           mcpServers: settings.mcpServers,
           maxLoop: settings.maxLoop,
           enabledTools: settings.enabledTools,
+          ttsEnabled: settings.ttsEnabled,
           agent: options?.agent,
           memory: options?.memory,
         }),
@@ -419,6 +421,7 @@ export function useSpeech(options?: SpeechOptions) {
           mcpServers: settings.mcpServers,
           maxLoop: settings.maxLoop,
           enabledTools: settings.enabledTools,
+          ttsEnabled: settings.ttsEnabled,
           agent: options?.agent,
           memory: options?.memory,
         }),
