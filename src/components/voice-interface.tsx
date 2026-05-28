@@ -8,6 +8,7 @@ import { Mic, Loader2, StopCircle, Send, X, Trash2, UserCircle2, ChevronDown } f
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useEffect, useRef, useState } from "react";
+import anime from "animejs";
 import { SettingsModal } from "./settings-modal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
@@ -115,6 +116,102 @@ export function VoiceInterface() {
   };
 
   const handleCancelReview = () => setReviewText(null);
+
+  const ringsRef = useRef<HTMLDivElement>(null);
+  const orbitDotRef = useRef<HTMLDivElement>(null);
+  const dotsRef = useRef<HTMLDivElement>(null);
+  const animeInstanceRef = useRef<anime.AnimeInstance | null>(null);
+
+  useEffect(() => {
+    if (animeInstanceRef.current) {
+      animeInstanceRef.current.pause();
+    }
+    anime.remove([
+      ringsRef.current,
+      ringsRef.current?.querySelectorAll("[data-ring]"),
+      orbitDotRef.current,
+      dotsRef.current?.querySelectorAll('div'),
+    ]);
+
+    if (isRecording) {
+      if (ringsRef.current) {
+        ringsRef.current.style.opacity = "1";
+        ringsRef.current.style.transform = "scale(1) rotate(0deg)";
+      }
+      if (dotsRef.current) dotsRef.current.style.opacity = "0";
+
+      const ringElements = ringsRef.current?.querySelectorAll("[data-ring]");
+
+      animeInstanceRef.current = anime.timeline({
+        loop: true,
+        easing: 'easeInOutSine'
+      })
+      .add({
+        targets: ringsRef.current,
+        keyframes: [
+          { scale: 1.02, rotate: -4, duration: 1200 },
+          { scale: 1.06, rotate: 4, duration: 1200 },
+          { scale: 1.03, rotate: -2, duration: 1200 },
+        ],
+      }, 0)
+      .add({
+        targets: ringElements,
+        scale: [0.82, 1.14],
+        opacity: [0.12, 0.5],
+        borderWidth: [1.5, 1],
+        duration: 1600,
+        delay: anime.stagger(180),
+        direction: 'alternate',
+      }, 0)
+      .add({
+        targets: orbitDotRef.current,
+        rotate: '1turn',
+        duration: 2200,
+        easing: 'linear',
+      }, 0)
+      .add({
+        targets: orbitDotRef.current,
+        scale: [0.8, 1.15],
+        opacity: [0.35, 0.95],
+        duration: 1100,
+        direction: 'alternate',
+      });
+    } else if (isProcessing) {
+      if (ringsRef.current) {
+        ringsRef.current.style.opacity = "0";
+        ringsRef.current.style.transform = "scale(1) rotate(0deg)";
+      }
+      if (dotsRef.current) dotsRef.current.style.opacity = "1";
+
+      const dots = dotsRef.current?.querySelectorAll('div');
+      if (dots) {
+        animeInstanceRef.current = anime({
+          targets: dots,
+          translateY: [0, -6],
+          opacity: [0.3, 1],
+          direction: 'alternate',
+          loop: true,
+          duration: 400,
+          delay: anime.stagger(150),
+          easing: 'easeInOutSine'
+        });
+      }
+    } else {
+      if (ringsRef.current) {
+        ringsRef.current.style.opacity = "0";
+        ringsRef.current.style.transform = "scale(1) rotate(0deg)";
+      }
+      if (dotsRef.current) {
+        dotsRef.current.style.opacity = "0";
+      }
+    }
+
+    return () => {
+      if (animeInstanceRef.current) {
+        animeInstanceRef.current.pause();
+      }
+    };
+  }, [isRecording, isProcessing]);
 
   // For non-history mode: show the last user or assistant item only
   const lastContentItem = [...timeline].reverse().find((i) => i.kind !== "tool") as
@@ -292,22 +389,63 @@ export function VoiceInterface() {
         )}
 
         <div className="flex items-center gap-4 bg-surface-elevated/80 backdrop-blur-xl border border-hairline rounded-full p-2 pr-4 shadow-xl">
-          <Button
-            onClick={handleMicClick}
-            disabled={isProcessing || reviewText !== null}
-            className={cn(
-              "w-16 h-16 rounded-full transition-all duration-300 relative overflow-hidden",
-              isRecording
-                ? "bg-primary scale-110 shadow-primary/20 shadow-2xl"
-                : "bg-primary hover:bg-primary-pressed"
-            )}
-          >
-            {isRecording ? (
-              <StopCircle className="w-8 h-8 text-on-primary animate-pulse" />
-            ) : (
-              <Mic className="w-8 h-8 text-on-primary" />
-            )}
-          </Button>
+          <div className="relative flex items-center justify-center">
+            {/* Listening rings */}
+            <div
+              ref={ringsRef}
+              aria-hidden="true"
+              className="absolute -inset-5 h-28 w-28 pointer-events-none opacity-0 transition-opacity duration-300"
+              style={{ transformOrigin: "50% 50%" }}
+            >
+              <div
+                data-ring
+                className="absolute inset-[18px] rounded-full border border-primary/35"
+              />
+              <div
+                data-ring
+                className="absolute inset-[10px] rounded-full border border-primary/25"
+              />
+              <div
+                data-ring
+                className="absolute inset-[2px] rounded-full border border-primary/15"
+              />
+              <div
+                ref={orbitDotRef}
+                className="absolute inset-0"
+                style={{ transformOrigin: "50% 50%" }}
+              >
+                <div className="absolute left-1/2 top-[3px] h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-primary/70 shadow-[0_0_18px_rgba(230,0,35,0.35)]" />
+              </div>
+            </div>
+            {/* Processing dots form */}
+            <div
+              ref={dotsRef}
+              className="absolute bg-surface-soft shadow-inner w-16 h-16 rounded-full pointer-events-none flex items-center justify-center gap-1 opacity-0 transition-opacity duration-300 z-20"
+            >
+              <div className="w-2 h-2 rounded-full bg-primary" />
+              <div className="w-2 h-2 rounded-full bg-primary" />
+              <div className="w-2 h-2 rounded-full bg-primary" />
+            </div>
+
+            <Button
+              onClick={handleMicClick}
+              disabled={isProcessing || reviewText !== null}
+              className={cn(
+                "w-16 h-16 rounded-full transition-all duration-300 relative z-10 overflow-hidden",
+                isRecording
+                  ? "bg-primary shadow-primary/20 shadow-2xl"
+                  : isProcessing
+                  ? "opacity-0 scale-90"
+                  : "bg-primary hover:bg-primary-pressed hover:scale-105 shadow-md"
+              )}
+            >
+              {isRecording ? (
+                <StopCircle className="w-8 h-8 text-on-primary" />
+              ) : (
+                <Mic className="w-8 h-8 text-on-primary" />
+              )}
+            </Button>
+          </div>
 
           <div className="flex flex-col pr-2">
             <span className="text-caption-sm font-bold uppercase tracking-widest text-mute">
